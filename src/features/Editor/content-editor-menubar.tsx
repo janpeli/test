@@ -70,7 +70,9 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   const activeProduct = useAppSelectorWithParams(selectOpenFileActiveProduct, {
     editorIdx,
   });
-  const content = useAppSelectorWithParams(selectOpenFileContent, { editorIdx });
+  const content = useAppSelectorWithParams(selectOpenFileContent, {
+    editorIdx,
+  });
   const canvasConfig = useAppSelectorWithParams(selectOpenFileCanvasConfig, {
     editorIdx,
   });
@@ -89,10 +91,10 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
     canvasConfig.theme ??
     "Auto";
 
-  // PRODUCT is one mode backing N products, so it gets a dropdown rather than a
-  // plain toggle. Render the other modes as toggles.
+  // PRODUCT is one mode backing N products, so it gets its own button group
+  // (one toggle per product) rather than a single toggle.
   const availableModes: EditorModeType[] = (openFile?.modes ?? []).filter(
-    (mode) => mode !== "PRODUCT"
+    (mode) => mode !== "PRODUCT",
   );
   const hasProductMode = (openFile?.modes ?? []).includes("PRODUCT");
   const productActive = activeViews.includes("PRODUCT");
@@ -120,50 +122,40 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
 
   return (
     <div className="flex flex-row items-center justify-between h-[30px] border-b border-border bg-card px-2 gap-2">
-      <div className="inline-flex items-stretch h-[21px] rounded-[5px] border border-border overflow-hidden">
-        {availableModes.map((mode) => (
-          <Toggle
-            key={mode}
-            size="sm"
-            className={segItem}
-            pressed={activeViews.includes(mode)}
-            onPressedChange={() => handleToggle(mode)}
-          >
-            {mode}
-          </Toggle>
-        ))}
+      <div className="flex items-center gap-1.5 min-w-0">
+        <div className="inline-flex items-stretch h-[21px] rounded-[5px] border border-border overflow-hidden">
+          {availableModes.map((mode) => (
+            <Toggle
+              key={mode}
+              size="sm"
+              className={segItem}
+              pressed={activeViews.includes(mode)}
+              onPressedChange={() => handleToggle(mode)}
+            >
+              {mode}
+            </Toggle>
+          ))}
+        </div>
 
         {hasProductMode && products.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          <div
+            className="inline-flex items-stretch h-[21px] rounded-[5px] border border-border overflow-hidden"
+            role="group"
+            aria-label="Products"
+          >
+            {products.map((product) => (
               <Toggle
+                key={product.name}
                 size="sm"
-                className={`${segItem} gap-1`}
-                pressed={productActive}
-                // Keep Radix's toggle from swallowing the click before the menu opens.
-                onPressedChange={() => {}}
+                className={segItem}
+                title={`Product: ${product.name}`}
+                pressed={productActive && activeProduct?.name === product.name}
+                onPressedChange={() => handleSelectProduct(product.name)}
               >
-                {productActive && activeProduct
-                  ? `PRODUCT: ${activeProduct.name}`
-                  : "PRODUCT"}
-                <ChevronDown className="h-[11px] w-[11px]" />
+                {product.name}
               </Toggle>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {products.map((product) => (
-                <DropdownMenuCheckboxItem
-                  key={product.name}
-                  checked={productActive && activeProduct?.name === product.name}
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    handleSelectProduct(product.name);
-                  }}
-                >
-                  {product.name}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            ))}
+          </div>
         )}
       </div>
 
@@ -195,7 +187,10 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
                 <ChevronDown className="h-[11px] w-[11px]" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+            <DropdownMenuContent
+              align="start"
+              className="max-h-80 overflow-y-auto"
+            >
               {LAYOUT_OPTIONS.map((option) => (
                 <DropdownMenuCheckboxItem
                   key={option.label}
@@ -225,7 +220,10 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
                 <ChevronDown className="h-[11px] w-[11px]" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+            <DropdownMenuContent
+              align="start"
+              className="max-h-80 overflow-y-auto"
+            >
               {THEME_OPTIONS.map((option) => (
                 <DropdownMenuCheckboxItem
                   key={option.label}
