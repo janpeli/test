@@ -1,4 +1,4 @@
-import simpleGit from "simple-git";
+import { simpleGit } from "simple-git";
 import { assertAbsoluteCleanPath } from "./utils";
 
 // Serializable shapes returned to the renderer over IPC. Deliberately decoupled

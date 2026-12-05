@@ -1,16 +1,23 @@
-import { z, ZodSchema, type ZodTypeAny, ZodObject } from "zod";
+import { z, type ZodTypeAny, ZodObject } from "zod";
+import type { FieldValues } from "react-hook-form";
 import { type JSONSchema } from "./Type";
 import { addErrorMessage } from "@/API/GUI-api/status-panel-api";
+
+/** Zod schema for a whole form: parses form values into form values. */
+export type FormZodSchema = z.ZodType<FieldValues, FieldValues>;
 
 export class JSONSchemaToZod {
   /**
    * Converts a JSON schema to a Zod schema.
    *
    * @param {JSONSchema} schema - The JSON schema.
-   * @returns {ZodSchema} - The Zod schema.
+   * @returns {FormZodSchema} - The Zod schema.
    */
-  public static convert(schema: JSONSchema): ZodSchema {
-    return this.parseSchema(schema);
+  public static convert(schema: JSONSchema): FormZodSchema {
+    // A form's root schema is always an object. Zod 4's `ZodType` defaults to
+    // `unknown` input/output (zod 3's `ZodSchema` was `any`), so pin it to the
+    // react-hook-form values shape for `zodResolver`/`useForm` to type-check.
+    return this.parseSchema(schema) as unknown as FormZodSchema;
   }
 
   /**
@@ -65,7 +72,10 @@ export class JSONSchemaToZod {
         zodSchema = zodSchema.url();
         break;
       case "uuid":
-        zodSchema = zodSchema.uuid();
+        // guid(): any 8-4-4-4-12 hex, matching zod 3's uuid(). Zod 4's uuid()
+        // also enforces RFC 9562 version/variant bits and would reject
+        // hand-written ids that zod 3 accepted.
+        zodSchema = zodSchema.guid();
         break;
       case "date":
         zodSchema = zodSchema.date();
