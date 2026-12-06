@@ -1,4 +1,5 @@
 import {
+  switchFileView,
   saveEditedFile,
   setActiveProduct,
   toggleFileView,
@@ -6,7 +7,6 @@ import {
 import {
   selectOpenFile,
   selectOpenFileActiveProduct,
-  selectOpenFileActiveViews,
   selectOpenFileCanvasConfig,
   selectOpenFileContent,
   selectOpenFileProducts,
@@ -20,8 +20,20 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useAppSelectorWithParams } from "@/hooks/hooks";
-import { ChevronDown, History, ImageDown, Save } from "lucide-react";
+import { useAppSelector, useAppSelectorWithParams } from "@/hooks/hooks";
+import { useContext } from "react";
+import { EditorLayoutContext, useDisplayedViews } from "./editor-layout";
+import {
+  ChevronDown,
+  GitCommitHorizontal,
+  History,
+  ImageDown,
+  Save,
+} from "lucide-react";
+import { selectGitInfo } from "@/API/git-api/git-api.selectors";
+import { toggleBlame } from "@/API/blame-api/blame-api";
+import { useFileBlame } from "@/API/blame-api/use-file-blame";
+import { cn } from "@/lib/utils";
 import { useState } from "react";
 import ModalExportCanvas from "@/features/Modals/modal-export-canvas";
 import ModalExportDbml from "@/features/Modals/modal-export-dbml";
@@ -62,8 +74,10 @@ type ContentEditorMenubarProps = {
 
 function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   const openFile = useAppSelectorWithParams(selectOpenFile, { editorIdx });
-  const activeViews =
-    useAppSelectorWithParams(selectOpenFileActiveViews, { editorIdx }) ?? [];
+  // The views actually on screen: in a narrow editor only one is displayed,
+  // and the toggles then switch between views instead of adding panes.
+  const activeViews = useDisplayedViews(editorIdx);
+  const { narrow } = useContext(EditorLayoutContext);
   const products = useAppSelectorWithParams(selectOpenFileProducts, {
     editorIdx,
   });
@@ -76,6 +90,17 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   const canvasConfig = useAppSelectorWithParams(selectOpenFileCanvasConfig, {
     editorIdx,
   });
+
+  // Blame toggle: per file, only inside a git repo.
+  const isRepo = useAppSelector(selectGitInfo)?.isRepo === true;
+  const blame = useFileBlame(openFile?.id, content);
+  const blameTitle = !blame.enabled
+    ? "Show who last changed each line / field"
+    : blame.error
+      ? `Blame failed: ${blame.error}`
+      : blame.stale
+        ? "Blame shows the saved file and is out of date with your edits — save to refresh"
+        : "Hide blame";
 
   const [exportOpen, setExportOpen] = useState(false);
   const [dbmlExportOpen, setDbmlExportOpen] = useState(false);
@@ -99,9 +124,12 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   const hasProductMode = (openFile?.modes ?? []).includes("PRODUCT");
   const productActive = activeViews.includes("PRODUCT");
 
+  // Wide: toggle the pane on/off. Narrow: show this view alone (re-clicking the
+  // displayed one is a no-op — there must always be a view on screen).
   const handleToggle = (view: EditorModeType) => {
     if (!openFile) return;
-    toggleFileView(openFile.id, view);
+    if (narrow) switchFileView(openFile.id, view);
+    else toggleFileView(openFile.id, view);
   };
 
   // Selecting a product opens the pane on it; re-selecting the visible product
@@ -109,11 +137,11 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   const handleSelectProduct = (productName: string) => {
     if (!openFile) return;
     if (productActive && activeProduct?.name === productName) {
-      toggleFileView(openFile.id, "PRODUCT");
+      handleToggle("PRODUCT");
       return;
     }
     setActiveProduct(openFile.id, productName);
-    if (!productActive) toggleFileView(openFile.id, "PRODUCT");
+    if (!productActive) handleToggle("PRODUCT");
   };
 
   // Segmented-control item styling shared by the view toggles.
@@ -123,7 +151,15 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   return (
     <div className="flex flex-row items-center justify-between h-[30px] border-b border-border bg-card px-2 gap-2">
       <div className="flex items-center gap-1.5 min-w-0">
-        <div className="inline-flex shrink-0 items-stretch h-[21px] rounded-[5px] border border-border overflow-hidden">
+        <div
+          className="inline-flex shrink-0 items-stretch h-[21px] rounded-[5px] border border-border overflow-hidden"
+          title={
+            narrow
+              ? "The editor is too narrow for a split — one view at a time. Widen the window to see views side by side."
+              : undefined
+          }
+          data-narrow-layout={narrow || undefined}
+        >
           {availableModes.map((mode) => (
             <Toggle
               key={mode}
@@ -160,6 +196,39 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {openFile && isRepo && (
+          <Toggle
+            variant="outline"
+            size="sm"
+            aria-label="Toggle blame"
+            data-blame-state={
+              !blame.enabled
+                ? "off"
+                : blame.error
+                  ? "error"
+                  : blame.loading
+                    ? "loading"
+                    : blame.stale
+                      ? "stale"
+                      : "on"
+            }
+            className={cn(
+              "h-[21px] px-2 text-[11px] gap-1 text-muted-foreground",
+              blame.enabled && blame.error && "text-destructive",
+              blame.enabled && blame.stale && "italic"
+            )}
+            title={blameTitle}
+            pressed={blame.enabled}
+            onPressedChange={() => toggleBlame(openFile.id)}
+          >
+            <GitCommitHorizontal className="h-[13px] w-[13px]" />
+            Blame
+            {blame.enabled && blame.stale && (
+              <span className="text-[10px] opacity-80">(outdated)</span>
+            )}
+          </Toggle>
+        )}
+
         {openFile && (
           <Toggle
             variant="outline"
@@ -167,7 +236,7 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
             className="h-[21px] px-2 text-[11px] gap-1 text-muted-foreground"
             title="Show git history for this file"
             pressed={activeViews.includes("HISTORY")}
-            onPressedChange={() => toggleFileView(openFile.id, "HISTORY")}
+            onPressedChange={() => handleToggle("HISTORY")}
           >
             <History className="h-[13px] w-[13px]" />
             History

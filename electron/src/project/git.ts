@@ -1,19 +1,28 @@
 import { simpleGit, type SimpleGit } from "simple-git";
 import { assertAbsoluteCleanPath } from "./utils";
+import { FileWriter } from "../file-writer";
 import {
   LOG_FORMAT,
   assertValidRelativePath,
   assertValidRev,
   isMissingObjectError,
+  isNoBlameBaseError,
   isUnbornBranchError,
   mapToProjectRelative,
   parseLog,
+  parseBlamePorcelain,
   parseNameStatus,
   toFileHistory,
+  uncommittedBlame,
+  type GitBlameLine,
   type GitCommitFile,
 } from "./git.core";
 
-export type { GitCommitFile, GitCommitFileStatus } from "./git.core";
+export type {
+  GitCommitFile,
+  GitCommitFileStatus,
+  GitBlameLine,
+} from "./git.core";
 
 // Serializable shapes returned to the renderer over IPC. Deliberately decoupled
 // from simple-git's own result types so the renderer never imports simple-git.
@@ -318,6 +327,60 @@ export async function getCommitFiles(
     return parseNameStatus(raw);
   } catch (e) {
     console.error("getCommitFiles failed for", hash, e);
+    throw e;
+  }
+}
+
+/**
+ * Blames the **working-tree file on disk** (`filePath`, project-relative):
+ * one entry per line, uncommitted lines carrying the all-zero hash. A file git
+ * has no committed version of (untracked/new file, unborn branch) yields every
+ * line as uncommitted; a file missing on disk or a non-repo folder yields `[]`.
+ * Any other git failure is re-thrown. Read-only; never mutates the repository.
+ */
+export async function getFileBlame(
+  folderPath: string,
+  filePath: string
+): Promise<GitBlameLine[]> {
+  assertAbsoluteCleanPath(folderPath);
+  assertValidRelativePath(filePath);
+
+  try {
+    const git = openGit(folderPath);
+
+    if (!(await git.checkIsRepo())) {
+      return [];
+    }
+
+    // The path is cwd-relative (cwd = project folder), so this also works
+    // when the project is a subfolder of the repo.
+    const raw = await git.raw([
+      "-c",
+      "core.quotepath=false",
+      "blame",
+      "--porcelain",
+      "--",
+      filePath,
+    ]);
+    return parseBlamePorcelain(raw);
+  } catch (e) {
+    if (isNoBlameBaseError(String(e instanceof Error ? e.message : e))) {
+      return readUncommittedBlame(folderPath, filePath);
+    }
+    console.error("getFileBlame failed for", filePath, e);
+    throw e;
+  }
+}
+
+async function readUncommittedBlame(
+  folderPath: string,
+  filePath: string
+): Promise<GitBlameLine[]> {
+  try {
+    const content = await new FileWriter(folderPath).readTextFile(filePath);
+    return uncommittedBlame(content, new Date().toISOString());
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code === "ENOENT") return [];
     throw e;
   }
 }

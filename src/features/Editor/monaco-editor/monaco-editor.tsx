@@ -13,6 +13,7 @@ import { selectEditorFontSize } from "@/API/GUI-api/editor-font-size.slice";
 import { MonacoViewStateManager } from "../monaco-view-state.core";
 import { languageForFile } from "../monaco-language.core";
 import { registerDbmlLanguage } from "@/lib/dbml/monaco-dbml-language";
+import { useMonacoBlame } from "./use-monaco-blame";
 
 registerDbmlLanguage();
 
@@ -232,6 +233,10 @@ function MonacoEditor(props: MonacoEditorProps) {
       }
     }
   }, [activeFileContent, currentFileId]);
+
+  // Blame annotations (per-file toggle in the menubar). Must stay after the
+  // effects above: it reads the model the file-switch effect just set.
+  useMonacoBlame(editorRef, currentFileId, activeFileContent);
 
   return <div ref={containerRef} className="flex-1 overflow-hidden" />;
 }

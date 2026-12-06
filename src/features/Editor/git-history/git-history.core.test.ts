@@ -7,8 +7,13 @@ import {
   hasWorktreeChanges,
   keepSelectionAfterReload,
   minimalReplace,
+  previewKindFor,
+  readHistoryView,
   readSideBySide,
+  resolveHistoryView,
+  restoreState,
   shouldShowWorktree,
+  writeHistoryView,
   writeSideBySide,
 } from "./git-history.core";
 
@@ -184,6 +189,138 @@ describe("keepSelectionAfterReload", () => {
         next: { commits: c("a"), head: "old" },
         liveContent: "old",
       })
+    ).toBe(true);
+  });
+});
+
+describe("history view mode", () => {
+  const memory = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+    };
+  };
+
+  it("defaults to text and round-trips a stored mode", () => {
+    const s = memory();
+    expect(readHistoryView(s)).toBe("text");
+    writeHistoryView(s, "fields");
+    expect(readHistoryView(s)).toBe("fields");
+    expect(readHistoryView(undefined)).toBe("text");
+  });
+
+  it("ignores unknown stored values and storage failures", () => {
+    expect(readHistoryView({ getItem: () => "bogus" })).toBe("text");
+    expect(
+      readHistoryView({
+        getItem: () => {
+          throw new Error("denied");
+        },
+      })
+    ).toBe("text");
+    expect(() =>
+      writeHistoryView(
+        {
+          setItem: () => {
+            throw new Error("full");
+          },
+        },
+        "fields"
+      )
+    ).not.toThrow();
+  });
+
+  it("resolves the shown mode with fallback notes", () => {
+    expect(resolveHistoryView("text", {})).toEqual({ mode: "text" });
+    expect(resolveHistoryView("fields", { fields: { supported: true } })).toEqual({
+      mode: "fields",
+    });
+    // Unsupported (not an object file): silent fallback, switch shows it disabled.
+    expect(resolveHistoryView("fields", { fields: { supported: false } })).toEqual({
+      mode: "text",
+    });
+    expect(resolveHistoryView("fields", {})).toEqual({ mode: "text" });
+    expect(
+      resolveHistoryView("fields", {
+        fields: { supported: true, unavailableReason: "Not valid YAML" },
+      })
+    ).toEqual({ mode: "text", note: "Not valid YAML" });
+  });
+});
+
+describe("preview mode", () => {
+  it("round-trips the preview preference", () => {
+    const m = new Map<string, string>();
+    const s = {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+    };
+    writeHistoryView(s, "preview");
+    expect(readHistoryView(s)).toBe("preview");
+  });
+
+  it("picks the preview kind from the file's editor modes", () => {
+    expect(previewKindFor(undefined, 0)).toBeUndefined();
+    expect(previewKindFor(["SOURCE", "DRAWIO"], 0)).toBe("drawio");
+    expect(previewKindFor(["SOURCE", "CANVAS"], 0)).toBe("canvas");
+    expect(previewKindFor(["SOURCE", "MARKDOWN"], 0)).toBe("markdown");
+    expect(previewKindFor(["SOURCE", "FORM", "PRODUCT"], 2)).toBe("product");
+    // PRODUCT mode without any product, or a plain object/SQL file: none.
+    expect(previewKindFor(["SOURCE", "FORM", "PRODUCT"], 0)).toBeUndefined();
+    expect(previewKindFor(["SOURCE", "FORM"], 3)).toBeUndefined();
+  });
+
+  it("falls back to text with a note when preview can't be shown", () => {
+    expect(
+      resolveHistoryView("preview", { preview: { supported: true } })
+    ).toEqual({ mode: "preview" });
+    expect(
+      resolveHistoryView("preview", { preview: { supported: false } })
+    ).toEqual({ mode: "text" });
+    expect(
+      resolveHistoryView("preview", {
+        preview: { supported: true, unavailableReason: "absent" },
+      })
+    ).toEqual({ mode: "text", note: "absent" });
+  });
+});
+
+describe("restoreState", () => {
+  const live = "a: 1\n";
+  it("is disabled for the working tree and without a selection", () => {
+    expect(
+      restoreState({ selection: WORKTREE, revision: "x", liveContent: live }).enabled
+    ).toBe(false);
+    expect(
+      restoreState({ selection: undefined, revision: "x", liveContent: live }).enabled
+    ).toBe(false);
+  });
+
+  it("is disabled while loading, for an absent file, and when identical", () => {
+    const base = { selection: "abc1234", liveContent: live };
+    expect(restoreState({ ...base, revision: undefined })).toMatchObject({
+      enabled: false,
+      title: expect.stringMatching(/loading/i),
+    });
+    expect(restoreState({ ...base, revision: null })).toMatchObject({
+      enabled: false,
+      title: expect.stringMatching(/did not exist/),
+    });
+    expect(restoreState({ ...base, revision: live })).toMatchObject({
+      enabled: false,
+      title: expect.stringMatching(/already matches/),
+    });
+  });
+
+  it("is enabled for a commit whose content differs", () => {
+    expect(
+      restoreState({ selection: "abc1234", revision: "a: 2\n", liveContent: live })
+        .enabled
+    ).toBe(true);
+    // An empty file at that commit is still restorable.
+    expect(
+      restoreState({ selection: "abc1234", revision: "", liveContent: live }).enabled
     ).toBe(true);
   });
 });

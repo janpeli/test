@@ -15,7 +15,7 @@
 import type { ExportImageProps } from "./project";
 import type { RenderProductProps, RenderProductResult } from "./products";
 import type { SearchProjectProps, SearchResult } from "./search";
-import type { GitInfo, GitCommit, GitCommitFile } from "./git";
+import type { GitInfo, GitCommit, GitCommitFile, GitBlameLine } from "./git";
 import type {
   ValidationResult,
   ReloadPluginProps,
@@ -197,6 +197,12 @@ export type ProjectIpcContract = {
     skip: number,
     maxCount: number
   ) => Promise<GitCommit[]>;
+  // Blames the working-tree file on disk; uncommitted lines get the all-zero
+  // hash. `[]` for a non-repo folder or a file missing on disk.
+  getFileBlame: (
+    folderPath: string,
+    filePath: string
+  ) => Promise<GitBlameLine[]>;
   // Starts (replacing any previous) a debounced watcher on the project's git
   // dirs for the calling window; changes arrive via `onGitChanged`.
   watchGitRepo: (folderPath: string) => Promise<void>;
@@ -238,6 +244,7 @@ export const METHOD_CHANNELS: Record<keyof ProjectIpcContract, string> = {
   getFileAtRevision: "get-file-at-revision",
   getCommitFiles: "get-commit-files",
   getCommitLog: "get-commit-log",
+  getFileBlame: "get-file-blame",
   watchGitRepo: "watch-git-repo",
   unwatchGitRepo: "unwatch-git-repo",
   exportImage: "export-image",

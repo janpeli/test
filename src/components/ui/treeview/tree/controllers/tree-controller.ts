@@ -1,6 +1,10 @@
 import { Commands } from "@/API";
 import { IData, ITree } from "../interfaces";
 import { NodeController } from "./node-controller";
+import {
+  GitDecorations,
+  gitDecorationsEqual,
+} from "../git-decorations.core";
 import { retargetPasteFolder } from "@/lib/copy/paste-target.core";
 
 export class TreeController implements ITree {
@@ -49,6 +53,10 @@ export class TreeController implements ITree {
   isEditing: boolean = false;
 
   expandedNodes: Set<NodeController> = new Set<NodeController>();
+
+  // Git status decorations (project tree only; null elsewhere). Looked up by id
+  // at render time, so nodes rebuilt by updateTreeData pick them up for free.
+  gitDecorations: GitDecorations | null = null;
 
   searTerm?: string;
   searchNodes: Set<NodeController> = new Set<NodeController>();
@@ -160,6 +168,13 @@ export class TreeController implements ITree {
   }
   public update() {
     this.calculateVisibleNodes();
+    this.render();
+  }
+
+  /** Replaces the git decorations; one tree render, skipped when unchanged. */
+  public setGitDecorations(next: GitDecorations | null) {
+    if (gitDecorationsEqual(this.gitDecorations, next)) return;
+    this.gitDecorations = next;
     this.render();
   }
 

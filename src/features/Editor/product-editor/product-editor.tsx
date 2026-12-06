@@ -8,7 +8,7 @@ import {
   selectOpenFileId,
 } from "@/API/editor-api/editor-api.selectors";
 import { Button } from "@/components/ui/button";
-import { resolveProductContext } from "@/lib/products/resolve-references";
+import { renderProductText } from "@/lib/products/render-product";
 import { selectEditorFontSize } from "@/API/GUI-api/editor-font-size.slice";
 import { MonacoViewStateManager } from "../monaco-view-state.core";
 
@@ -174,18 +174,9 @@ function ProductEditor({ editorIdx }: ProductEditorProps) {
     let cancelled = false;
     // Debounce so live form edits don't fire an IPC round-trip per keystroke.
     const handle = setTimeout(async () => {
-      // Resolve $reference / $sub_reference fields (async file reads) into plain
-      // data before handing the context to the template renderer.
-      const context = await resolveProductContext(dataRef.current);
+      // Resolves $reference / $sub_reference fields, then renders in main.
+      const text = await renderProductText(template, dataRef.current);
       if (cancelled) return;
-      const result = await window.project.renderProduct({
-        template,
-        context,
-      });
-      if (cancelled) return;
-      const text = result.error
-        ? `-- Product render error:\n-- ${result.error}`
-        : result.text ?? "";
       const model = getOrCreateModel(renderKey);
       if (model.getValue() !== text) model.setValue(text);
       monaco.editor.setModelLanguage(model, language);

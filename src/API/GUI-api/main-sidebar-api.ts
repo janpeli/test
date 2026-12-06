@@ -1,5 +1,7 @@
 import { TreeController } from "@/components/ui/treeview/tree/controllers/tree-controller";
 import { store } from "@/app/store";
+import { selectGitInfo } from "@/API/git-api/git-api.selectors";
+import { buildGitDecorations } from "@/components/ui/treeview/tree/git-decorations.core";
 import { setIdProjectNode } from "./active-context.slice";
 import { ProjectStructure } from "electron/src/project";
 import {
@@ -18,8 +20,29 @@ export const MAIN_SIDEBAR_AI_TREE: { tree: TreeController | undefined } = {
   tree: undefined,
 };
 
+/** Pushes the current git status into the Explorer tree (the only decorated tree). */
+function applyGitDecorationsToExplorer() {
+  const tree = MAIN_SIDEBAR_EXPLORER_TREE.tree;
+  if (!tree) return;
+  const info = selectGitInfo(store.getState());
+  tree.setGitDecorations(
+    info?.isRepo ? buildGitDecorations(info) : null
+  );
+}
+
+// Git info is replaced wholesale on every refresh, so a reference check is enough
+// to skip unrelated store updates (this subscriber runs on every dispatch).
+let lastGitInfo: ReturnType<typeof selectGitInfo> | undefined;
+store.subscribe(() => {
+  const info = selectGitInfo(store.getState());
+  if (info === lastGitInfo) return;
+  lastGitInfo = info;
+  applyGitDecorationsToExplorer();
+});
+
 export function set_MAIN_SIDEBAR_EXPLORER_TREE(tree: TreeController) {
   MAIN_SIDEBAR_EXPLORER_TREE.tree = tree;
+  applyGitDecorationsToExplorer();
   // Expand the synthetic project-root container so the model folders are
   // visible without a manual click.
   tree.openRootNode();

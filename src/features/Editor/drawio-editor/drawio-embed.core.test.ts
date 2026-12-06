@@ -27,6 +27,14 @@ describe("buildDrawioUrl", () => {
   it("switches ui for dark mode", () => {
     expect(buildDrawioUrl({ dark: true })).toContain("ui=dark");
   });
+
+  it("boots the chromeless lightbox viewer when read-only", () => {
+    const params = (url: string) => new URLSearchParams(url.split("?")[1]);
+    expect(params(buildDrawioUrl({ dark: false })).get("lightbox")).toBeNull();
+    const ro = params(buildDrawioUrl({ dark: false, readOnly: true }));
+    expect(ro.get("lightbox")).toBe("1");
+    expect(ro.get("embed")).toBe("1");
+  });
 });
 
 describe("parseEmbedMessage", () => {
@@ -53,6 +61,11 @@ describe("makeLoadAction", () => {
   it("round-trips through JSON with autosave enabled", () => {
     const msg = JSON.parse(makeLoadAction("<mxfile/>"));
     expect(msg).toEqual({ action: "load", xml: "<mxfile/>", autosave: 1 });
+  });
+
+  it("omits autosave for read-only viewers", () => {
+    const msg = JSON.parse(makeLoadAction("<mxfile/>", false));
+    expect(msg).toEqual({ action: "load", xml: "<mxfile/>" });
   });
 });
 

@@ -205,3 +205,142 @@ export function writeSideBySide(
     // Storage unavailable/full: the toggle still works for this session.
   }
 }
+
+// --- View modes (Text / Fields / Preview) ------------------------------------
+
+/**
+ * How the selected revision is shown. Extend this union (and
+ * HISTORY_VIEW_MODES) to add a mode; persistence and fallback are generic.
+ */
+export type HistoryViewMode = "text" | "fields" | "preview";
+
+/** All modes in switch order; the first one is the always-available default. */
+export const HISTORY_VIEW_MODES: readonly HistoryViewMode[] = [
+  "text",
+  "fields",
+  "preview",
+];
+
+const VIEW_MODE_KEY = "git-history-view-mode";
+
+const isViewMode = (v: unknown): v is HistoryViewMode =>
+  typeof v === "string" && (HISTORY_VIEW_MODES as readonly string[]).includes(v);
+
+/** Reads the persisted view mode (default: the first mode, "text"). */
+export function readHistoryView(
+  storage: Pick<Storage, "getItem"> | undefined
+): HistoryViewMode {
+  try {
+    const v = storage?.getItem(VIEW_MODE_KEY);
+    return isViewMode(v) ? v : HISTORY_VIEW_MODES[0];
+  } catch {
+    return HISTORY_VIEW_MODES[0];
+  }
+}
+
+/** Persists the view mode; storage failures are ignored. */
+export function writeHistoryView(
+  storage: Pick<Storage, "setItem"> | undefined,
+  mode: HistoryViewMode
+): void {
+  try {
+    storage?.setItem(VIEW_MODE_KEY, mode);
+  } catch {
+    // Storage unavailable/full: the switch still works for this session.
+  }
+}
+
+/** Availability of one mode for the current file/selection. */
+export interface HistoryViewAvailability {
+  /** The file type supports the mode at all (otherwise the switch disables it). */
+  supported: boolean;
+  /**
+   * Why the mode can't be shown for the current selection although supported
+   * (e.g. a side doesn't parse). Undefined = usable.
+   */
+  unavailableReason?: string;
+}
+
+/**
+ * The mode actually shown: the preferred one when supported and usable, else
+ * the first mode. `note` explains a fallback away from a usable-in-principle
+ * preference (shown in the toolbar); an unsupported preference falls back
+ * silently, since the switch already shows it disabled. A mode missing from
+ * `availability` counts as unsupported; the first mode is always available.
+ */
+export function resolveHistoryView(
+  preferred: HistoryViewMode,
+  availability: Partial<Record<HistoryViewMode, HistoryViewAvailability>>
+): { mode: HistoryViewMode; note?: string } {
+  const fallback = HISTORY_VIEW_MODES[0];
+  if (preferred === fallback) return { mode: fallback };
+  const a = availability[preferred];
+  if (!a?.supported) return { mode: fallback };
+  if (a.unavailableReason) return { mode: fallback, note: a.unavailableReason };
+  return { mode: preferred };
+}
+
+// --- Preview at revision ------------------------------------------------------
+
+/** Which rendered view the Preview mode shows for a file. */
+export type PreviewKind = "product" | "canvas" | "drawio" | "markdown";
+
+/**
+ * The Preview kind for a file, from the editor modes `createEditedFile()`
+ * assigned it (see CLAUDE.md "Editor Modes"): a drawio diagram, a Mermaid
+ * canvas, a markdown document, or an object type with at least one product.
+ * Undefined = the file has no rendered view, so Preview is not offered.
+ */
+export function previewKindFor(
+  modes: readonly string[] | undefined,
+  productCount: number
+): PreviewKind | undefined {
+  if (!modes) return undefined;
+  if (modes.includes("DRAWIO")) return "drawio";
+  if (modes.includes("CANVAS")) return "canvas";
+  if (modes.includes("MARKDOWN")) return "markdown";
+  if (modes.includes("PRODUCT") && productCount > 0) return "product";
+  return undefined;
+}
+
+// --- Restore this version -----------------------------------------------------
+
+/** Whether "Restore this version" can run, with the button's tooltip. */
+export interface RestoreState {
+  enabled: boolean;
+  title: string;
+}
+
+/**
+ * Availability of "Restore this version" for the selected entry. Only a commit
+ * can be restored (WORKTREE already is the editor content); `revision` is the
+ * file's content as of that commit — undefined while loading, null when the
+ * file did not exist there (e.g. the commit deleted it).
+ */
+export function restoreState(opts: {
+  selection: HistorySelection | undefined;
+  revision: string | null | undefined;
+  liveContent: string;
+}): RestoreState {
+  const { selection, revision, liveContent } = opts;
+  if (!selection || selection === WORKTREE) {
+    return {
+      enabled: false,
+      title: "Select a commit to restore the file as of that commit",
+    };
+  }
+  if (revision === undefined) {
+    return { enabled: false, title: "Loading this version…" };
+  }
+  if (revision === null) {
+    return { enabled: false, title: "The file did not exist at this commit" };
+  }
+  if (revision === liveContent) {
+    return { enabled: false, title: "The editor already matches this version" };
+  }
+  return {
+    enabled: true,
+    title:
+      "Load the file as of this commit into the editor as an unsaved edit (undoable; nothing is written to the repository)",
+  };
+}

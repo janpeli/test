@@ -1,5 +1,6 @@
 import { MouseEventHandler } from "react";
 import { INode, IData } from "../interfaces";
+import type { GitFileStatus } from "../git-decorations.core";
 import { TreeController } from "./tree-controller";
 
 export class NodeController implements INode {
@@ -28,6 +29,16 @@ export class NodeController implements INode {
     this.parent = parent;
     this.level = level;
     this.tree = tree;
+  }
+
+  get gitStatus(): GitFileStatus | undefined {
+    if (!this.data.isLeaf) return undefined;
+    return this.tree.gitDecorations?.status.get(this.data.id);
+  }
+
+  get hasGitChanges(): boolean {
+    if (this.data.isLeaf || !this.parent) return false;
+    return this.tree.gitDecorations?.dirtyFolders.has(this.data.id) ?? false;
   }
 
   addRenderer(

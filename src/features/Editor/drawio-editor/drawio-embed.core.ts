@@ -23,7 +23,15 @@ export const DRAWIO_EMPTY_DIAGRAM = `<mxfile host="app">
 </mxfile>
 `;
 
-export function buildDrawioUrl(options: { dark: boolean }): string {
+/**
+ * `readOnly` boots drawio's chromeless lightbox viewer (`lightbox=1`, which
+ * drawio maps to `chrome=0`): no toolbars, no editing, still fed by the same
+ * embed handshake (init → load). Used by the HISTORY pane's Preview mode.
+ */
+export function buildDrawioUrl(options: {
+  dark: boolean;
+  readOnly?: boolean;
+}): string {
   const params = new URLSearchParams({
     embed: "1",
     proto: "json",
@@ -38,6 +46,7 @@ export function buildDrawioUrl(options: { dark: boolean }): string {
     noExitBtn: "1",
     ui: options.dark ? "dark" : "kennedy",
   });
+  if (options.readOnly) params.set("lightbox", "1");
   return `drawio://webapp/index.html?${params.toString()}`;
 }
 
@@ -68,9 +77,15 @@ export function parseEmbedMessage(raw: unknown): DrawioEmbedMessage | null {
   };
 }
 
-/** Serialized `load` action handing the diagram XML to the editor. */
-export function makeLoadAction(xml: string): string {
-  return JSON.stringify({ action: "load", xml, autosave: 1 });
+/**
+ * Serialized `load` action handing the diagram XML to the editor. `autosave`
+ * (default on) makes drawio report every edit back; read-only viewers turn it
+ * off.
+ */
+export function makeLoadAction(xml: string, autosave = true): string {
+  return JSON.stringify(
+    autosave ? { action: "load", xml, autosave: 1 } : { action: "load", xml }
+  );
 }
 
 export interface EchoGuard {

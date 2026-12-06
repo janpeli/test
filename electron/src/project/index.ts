@@ -30,6 +30,7 @@ import {
   getFileAtRevision,
   getCommitFiles,
   getCommitLog,
+  getFileBlame,
 } from "./git";
 import { validatePluginFile } from "./plugin-validator";
 import path from "node:path";
@@ -63,6 +64,7 @@ export type {
   GitRemote,
   GitCommitFile,
   GitCommitFileStatus,
+  GitBlameLine,
 } from "./git";
 export type { ExportImageProps } from "./project";
 export type { ValidationResult, ReloadPluginProps, CreatePluginFileProps } from "./plugin-validator";
@@ -110,6 +112,7 @@ const handlers: HandlerMap = {
   getCommitFiles: (folderPath, hash) => getCommitFiles(folderPath, hash),
   getCommitLog: (folderPath, skip, maxCount) =>
     getCommitLog(folderPath, skip, maxCount),
+  getFileBlame: (folderPath, filePath) => getFileBlame(folderPath, filePath),
   exportImage: (props) => exportImageFile(props),
   validatePluginFile: (props) => validatePluginFile(props.filePath, props.content),
   reloadPlugin: async (props) => {

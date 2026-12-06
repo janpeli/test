@@ -87,9 +87,19 @@ type MarkdownEditorProps = {
   editorIdx: number;
 };
 
+/** MARKDOWN pane: the rendered preview of the open file's live content. */
 function MarkdownEditor({ editorIdx }: MarkdownEditorProps) {
   const content = useAppSelectorWithParams(selectOpenFileContent, { editorIdx });
-  const { data, body } = parseFrontmatter(content ?? "");
+  return <MarkdownPreview content={content ?? ""} />;
+}
+
+/**
+ * Content-driven markdown preview (frontmatter panel, TOC, highlighted code,
+ * mermaid blocks). Used by the MARKDOWN pane and by the HISTORY pane's Preview
+ * mode (the file as of a past revision).
+ */
+export function MarkdownPreview({ content }: { content: string }) {
+  const { data, body } = parseFrontmatter(content);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const mermaidRenderToken = useRef(0);

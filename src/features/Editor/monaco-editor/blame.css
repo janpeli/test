@@ -1,0 +1,39 @@
+/* ── Blame annotations in the SOURCE Monaco pane (use-monaco-blame.ts) ──────
+ * Colours come from the app's HSL design tokens (globals.css), so they follow
+ * the light/dark (and other) themes through the <html> class automatically —
+ * no JS theme observation is needed for CSS-only styling.
+ * Age buckets (blame.core.ts `ageBucket`): 0 uncommitted, 1 < day, 2 < week,
+ * 3 < month, 4 < year, 5 older — newer = more saturated bar.
+ */
+
+.monaco-editor .blame-annotation {
+  color: hsl(var(--muted-foreground) / 0.75);
+  font-style: italic;
+}
+
+.monaco-editor .blame-annotation.blame-age-0 {
+  color: hsl(var(--destructive) / 0.8);
+}
+
+.monaco-editor .blame-bar {
+  margin-left: 3px;
+  width: 3px !important;
+}
+
+.monaco-editor .blame-hunk-start {
+  border-top: 1px solid hsl(var(--border));
+}
+
+.monaco-editor .blame-bar.blame-age-0 { background: hsl(var(--destructive) / 0.7); }
+.monaco-editor .blame-bar.blame-age-1 { background: hsl(var(--primary) / 0.9); }
+.monaco-editor .blame-bar.blame-age-2 { background: hsl(var(--primary) / 0.65); }
+.monaco-editor .blame-bar.blame-age-3 { background: hsl(var(--primary) / 0.45); }
+.monaco-editor .blame-bar.blame-age-4 { background: hsl(var(--primary) / 0.28); }
+.monaco-editor .blame-bar.blame-age-5 { background: hsl(var(--primary) / 0.15); }
+
+/* Buffer differs from the blamed (saved) file: dim everything. */
+.blame-stale .blame-annotation,
+.blame-stale .blame-bar,
+.blame-stale .blame-hunk-start {
+  opacity: 0.35;
+}

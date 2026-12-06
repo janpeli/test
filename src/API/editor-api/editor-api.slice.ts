@@ -101,6 +101,7 @@ export const {
   closeEditor,
   addEditedFileInOtherView,
   toggleFileActiveView,
+  switchFileActiveView,
   updateFileScrollPositionForMode,
   setFilePaneSizes,
   setFileContent,

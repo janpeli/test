@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { getDefaultValues, getSchemaObject, getZodSchema } from "../utilities";
 import { EditorFormLayout } from "./layout/editor-form-layout";
 import RenderFormField from "./render-form-field";
+import { FieldBlameProvider } from "./field-blame";
 
 type EditorFormProps = {
   editorIdx: number;
@@ -86,7 +87,7 @@ const EditorForm = React.memo(function EditorForm(props: EditorFormProps) {
   }
 
   return (
-    <>
+    <FieldBlameProvider fileId={props.fileId} content={editedFileContent}>
       <EditorFormLayout>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2 p-1">
           {schemaObject.properties && (
@@ -106,7 +107,7 @@ const EditorForm = React.memo(function EditorForm(props: EditorFormProps) {
         fileId={props.fileId}
         trigger={form.trigger}
       /> */}
-    </>
+    </FieldBlameProvider>
   );
 });
 

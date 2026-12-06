@@ -161,3 +161,103 @@ export function isUnbornBranchError(message: string): boolean {
     message
   );
 }
+
+// ---------------------------------------------------------------------------
+// Blame
+// ---------------------------------------------------------------------------
+
+/** The hash `git blame` reports for lines not committed yet. */
+export const UNCOMMITTED_HASH = "0000000000000000000000000000000000000000";
+
+/** One line of `git blame` output for the working-tree file. */
+export interface GitBlameLine {
+  // 1-based line number in the working-tree file.
+  line: number;
+  // Commit hash, or UNCOMMITTED_HASH for lines not committed yet.
+  hash: string;
+  author: string;
+  // ISO date (UTC) of the authoring time.
+  date: string;
+  // Commit subject ("" for uncommitted lines).
+  summary: string;
+  // The line's text as blamed (the file on disk, no line terminator). Lets the
+  // renderer tell whether the blame still matches the editor buffer and map
+  // form field paths against exactly the blamed text.
+  content: string;
+}
+
+const BLAME_HEADER_RE = /^([0-9a-f]{40}) (\d+) (\d+)(?: (\d+))?$/;
+
+/**
+ * Parses `git blame --porcelain` output. Commit metadata (author, time,
+ * summary) is printed only the first time a commit appears, so it is cached
+ * per hash and applied to every later line of that commit.
+ */
+export function parseBlamePorcelain(raw: string): GitBlameLine[] {
+  type Meta = { author: string; time: number; summary: string };
+  const metas = new Map<string, Meta>();
+  const out: GitBlameLine[] = [];
+  let cur: { hash: string; line: number } | null = null;
+
+  const lines = raw.split("\n");
+  for (const l of lines) {
+    if (cur === null) {
+      const m = BLAME_HEADER_RE.exec(l);
+      if (!m) continue;
+      cur = { hash: m[1], line: Number(m[3]) };
+      if (!metas.has(m[1])) metas.set(m[1], { author: "", time: 0, summary: "" });
+      continue;
+    }
+    if (l.startsWith("\t")) {
+      const meta = metas.get(cur.hash)!;
+      const uncommitted = cur.hash === UNCOMMITTED_HASH;
+      out.push({
+        line: cur.line,
+        hash: cur.hash,
+        author: uncommitted ? "Not committed" : meta.author,
+        date: new Date(meta.time * 1000).toISOString(),
+        summary: uncommitted ? "" : meta.summary,
+        content: l.slice(1),
+      });
+      cur = null;
+      continue;
+    }
+    const sp = l.indexOf(" ");
+    const key = sp === -1 ? l : l.slice(0, sp);
+    const value = sp === -1 ? "" : l.slice(sp + 1);
+    const meta = metas.get(cur.hash)!;
+    if (key === "author") meta.author = value;
+    else if (key === "author-time") meta.time = Number(value) || 0;
+    else if (key === "summary") meta.summary = value;
+  }
+  return out;
+}
+
+/**
+ * Blame for a file git has no committed version of (untracked file, unborn
+ * branch): every line is "Not committed", dated `dateIso`.
+ */
+export function uncommittedBlame(content: string, dateIso: string): GitBlameLine[] {
+  if (content === "") return [];
+  const parts = content.split("\n");
+  // A trailing newline terminates the last line rather than starting a new one.
+  if (parts[parts.length - 1] === "") parts.pop();
+  return parts.map((text, i) => ({
+    line: i + 1,
+    hash: UNCOMMITTED_HASH,
+    author: "Not committed",
+    date: dateIso,
+    summary: "",
+    content: text,
+  }));
+}
+
+/**
+ * True when `git blame` failed only because the file has no committed version
+ * to blame against (untracked/new file, or a branch with no commits yet).
+ */
+export function isNoBlameBaseError(message: string): boolean {
+  return /no such path .* in HEAD|no such ref: HEAD|does not have any commits yet|bad revision 'HEAD'/i.test(
+    message
+  );
+}

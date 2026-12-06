@@ -1,6 +1,6 @@
 # Git Improvements — Implementation Plan
 
-Status: **Phase 1 implemented + GUI-verified (2026-12-06), uncommitted.** Phases 2–3 are backlog.
+Status: **Phase 1 done** (`e301d74`). **Phase 2 done.** Phase 3 is backlog.
 Scope of this document: the file **History** view (`src/features/Editor/git-history/`) and
 the **Repo** sidebar panel (`src/features/MainSidebar/main-sidebar-repo.tsx`).
 
@@ -166,16 +166,102 @@ Files: `src/features/MainSidebar/main-sidebar-repo.tsx` (split into sub-componen
 
 ---
 
-## 3. Phase 2 — model-aware history (backlog)
+## 3. Phase 2 — model-aware history
 
-- **Structured form diff:** parse both YAML versions and show field-level changes
-  ("`general.name`: CUSTOMER → CUSTOMERS", "column `id` added"). Pure `*.core.ts`.
-- **Preview at revision:** render CANVAS / PRODUCT / DRAWIO for a historical version.
-- **Restore version:** load an old version into the editor as an unsaved edit (no repo write).
-- **Blame:** Monaco gutter/hover in SOURCE; per-field in FORM.
-- **Git decorations in the project tree** (colour modified/untracked/conflicted, dot on
-  folders containing changes) via `TreeController` state.
-- Changes list shows model object display names.
+Status: **done, GUI-verified (2026-12-06).** Phase 1 landed in `e301d74`.
+
+### Execution order
+
+```
+Batch 1 (parallel) ──┬─ Task E  Structured field diff in History        [opus]
+                     ├─ Task F  Blame (SOURCE gutter + FORM per field)   [opus]
+                     └─ Task G  Tree git decorations + display names     [sonnet]
+                          │ E reshapes the History pane toolbar/modes that H extends
+Batch 2 (serial)   ── Task H  Preview at revision + Restore version     [opus]
+```
+
+**Why this order:** E, F and G touch disjoint files (ownership below), so they run in
+parallel. H adds a "Preview" mode and a "Restore" button to the same History pane that E
+restructures, so it waits for E.
+
+**File ownership in Batch 1** (an agent must not edit another's files):
+- **E:** `src/features/Editor/git-history/**`, new `src/lib/field-diff/**`.
+- **F:** `electron/src/project/git.ts`, `git.core.ts` (+tests), `ipc-contract.ts`,
+  `electron/src/project/index.ts`, `src/features/Editor/monaco-editor/**`,
+  `src/features/Editor/editor-form/**`, `content-editor-menubar.tsx`, new
+  `src/API/blame-api/**` (or similar) and `src/app/store.ts` (register a slice if needed),
+  `src/API/editor-api/**` only if strictly needed.
+- **G:** `src/components/ui/treeview/**`, `src/components/main-sidebar/**` /
+  `src/features/MainSidebar/**` (explorer + repo panel), `src/API/git-api/git-api.selectors.ts`.
+- **CLAUDE.md:** E edits only the HISTORY bullet in "Editor Modes"; F only "Git Info"
+  (new bullet); G only "Treeview Architecture". Small targeted edits, re-read on conflict.
+
+Shared rules from Phase 1 apply (core modules + tests, tsc/lint/test, no `npm run dev`,
+no commits, Tailwind 3.3.6). GUI verification by the orchestrator after Batch 2.
+
+### Task E — Structured field diff  *(Batch 1, opus)*
+
+1. Pure `src/lib/field-diff/field-diff.core.ts` (+ test): `diffFields(oldData, newData,
+   schema?)` → list of changes `{ path: (string|number)[]; label: string; kind:
+   "added"|"removed"|"changed"; before?; after? }`. Arrays of objects are matched by a
+   stable key (`name`/`id`/`general.name`, or the schema's natural key if one is
+   identifiable) and fall back to index; reorders are reported once, not as N changes.
+   Labels use JSON Schema `title`s along the path (e.g. "Columns › id › Data type"),
+   falling back to the raw key. `$reference`/`$sub_reference` nodes shown as their id.
+2. History pane gets a **Text / Fields** view switch (remembered in localStorage). Fields
+   is offered only for object files (plugin schema available; see how `editor-form.tsx`
+   / `src/features/Editor/utilities.ts` obtain the schema) and only when both sides parse;
+   otherwise it falls back to Text with a short note.
+3. Fields view: grouped by top-level section, coloured added/removed/changed rows,
+   before → after values (long values truncated with full value in `title`), "No field
+   changes" (e.g. comment-only edit). Works for commits and for "Uncommitted changes"
+   (live content). Re-uses the sides/selection logic already in the pane.
+4. Leave clean extension points for Task H (a view switch that can take a third mode,
+   and a toolbar area for actions).
+
+### Task F — Blame  *(Batch 1, opus)*
+
+1. Reader `getFileBlame(folderPath, filePath): Promise<GitBlameLine[]>` using
+   `git blame --porcelain` (parser pure in `git.core.ts`, tested), `GitBlameLine =
+   { line; hash; author; date; summary }`. Blames the **working-tree file on disk**;
+   uncommitted lines get the all-zero hash → shown as "Not committed". Same input
+   validation / project-relative paths / error semantics as Phase 1.
+2. A **Blame** toggle in the editor menubar (per file, only in a repo; off by default).
+3. SOURCE: Monaco decorations — compact gutter/inline annotation per hunk (author ·
+   relative date) and hover with hash + summary. Because blame reflects the file on disk,
+   when the buffer is dirty, map lines through the edits or show blame as stale (dimmed
+   + note) — pick the simpler correct option and document it.
+4. FORM: per-field "last changed" — map each form field path to its YAML line range
+   (pure helper using the `yaml` library's CST/`range`, tested) and show the most recent
+   blame entry for that range as a subtle indicator next to the field label
+   (`single-field-label.tsx`), with tooltip. Only when Blame is on.
+5. Refetch on save and on git changes (`selectGitInfo`), race-guarded.
+
+### Task G — Tree decorations + display names  *(Batch 1, sonnet)*
+
+1. Project tree: colour file names by git status (modified, untracked, staged,
+   conflicted; deleted files are not in the tree) and show a small dot on folders that
+   contain changes. State goes through `TreeController`/`NodeController` per the
+   treeview rules (no React state in tree components); update it from the git slice via
+   the global tree reference when git info changes. Must stay cheap for large trees
+   (precompute a Map id → status and a Set of dirty folder ids, pure + tested).
+2. Repo panel changes list: show the model object's display name (from the project
+   structure / object data already available, e.g. the node `name`) where it differs from
+   the file name, file name as secondary text.
+
+### Task H — Preview at revision + Restore version  *(Batch 2, opus)*
+
+1. **Preview** mode in the History pane (third view after Text/Fields) for the selected
+   revision: PRODUCT (render the active/first product against the old data via
+   `resolveProductContext` + `window.project.renderProduct`), CANVAS (`*.can.md`: mermaid
+   render through the shared `initMermaid`), DRAWIO (read-only drawio viewer of the old XML —
+   reuse the `drawio://` bundle; must respect the overlay-cover rules in CLAUDE.md), MARKDOWN
+   (markdown-it). Offered only when the file type has such a view. Refactor the existing
+   renderers into content-driven pieces where needed rather than duplicating them.
+2. **Restore this version** button for a selected commit: loads that revision's content
+   into the editor as an unsaved edit (same pipeline as an external SOURCE edit, so FORM
+   remounts via `formSync`, Monaco keeps its undo stack and the user can undo / save /
+   discard). No repo writes. Confirm first if the editor has unsaved changes.
 
 ## 4. Phase 3 — write operations (backlog, needs an explicit decision)
 

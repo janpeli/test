@@ -3,6 +3,7 @@ import EditorFormTooltip from "../layout/editor-form-tooltip";
 import { Control, useFormState } from "react-hook-form";
 import { AlertCircle } from "lucide-react";
 import { getObjVal } from "@/API/editor-api/utils";
+import { FieldBlameIndicator } from "../field-blame";
 
 type SingleFieldLabelType = {
   zodKey: string;
@@ -40,6 +41,7 @@ function SingleFieldLabel({
           <AlertCircle className="h-4 w-4 text-red-500" />
         </EditorFormTooltip>
       )}
+      <FieldBlameIndicator zodKey={zodKey} />
     </div>
   );
 }

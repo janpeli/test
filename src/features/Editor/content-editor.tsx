@@ -1,6 +1,6 @@
 import Breadcrumbs from "./breadcrumbs";
 import ContentEditorMenubar from "./content-editor-menubar";
-import React from "react";
+import React, { useMemo, useRef } from "react";
 import MonacoEditor from "./monaco-editor/monaco-editor";
 import EditorFormPanels from "./editor-form/editor-form-panels";
 import MarkdownEditor from "./markdown-editor/markdown-editor";
@@ -18,6 +18,8 @@ import {
   selectOpenFileActiveViews,
   selectOpenFilePaneSizes,
 } from "@/API/editor-api/editor-api.selectors";
+import { displayedViews } from "@/lib/pane-layout.core";
+import { EditorLayoutContext, useNarrowWidth } from "./editor-layout";
 
 type ContentEditorParams = {
   editorIdx: number;
@@ -46,18 +48,25 @@ const ContentEditor = React.memo(function ContentEditor({
   const paneSizes =
     useAppSelectorWithParams(selectOpenFilePaneSizes, { editorIdx }) ?? {};
 
-  const visibleViews = DOM_ORDER.filter((v) => activeViews.includes(v));
+  // When the editor area is too narrow for a split, only the most recently
+  // opened view is displayed; `activeViews` itself is kept, so widening the
+  // window restores the split.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowWidth(rootRef);
+  const shownViews = displayedViews(activeViews, narrow);
+  const layout = useMemo(() => ({ narrow }), [narrow]);
+  const visibleViews = DOM_ORDER.filter((v) => shownViews.includes(v));
 
   const { containerRef, handleMouseDown, resetGap } = useVerticalSplit(
     openFile?.id,
     visibleViews,
-    paneSizes
+    paneSizes,
   );
 
   // Visible panes share the row by flex-grow weight (default 1); hidden panes
   // stay mounted at zero width to preserve their editor/scroll state.
   const getPaneStyle = (view: EditorModeType): React.CSSProperties => {
-    if (!activeViews.includes(view)) {
+    if (!shownViews.includes(view)) {
       return { width: 0, overflow: "hidden", flex: "none" };
     }
     return { flexGrow: paneSizes[view] ?? 1, flexBasis: 0, minWidth: 0 };
@@ -75,39 +84,47 @@ const ContentEditor = React.memo(function ContentEditor({
   };
 
   return (
-    <div className="bg-background flex-1 flex flex-col overflow-hidden">
-      <ContentEditorMenubar editorIdx={editorIdx} />
-      <Breadcrumbs editorIdx={editorIdx} />
+    <EditorLayoutContext.Provider value={layout}>
+      <div
+        ref={rootRef}
+        className="bg-background flex-1 flex flex-col overflow-hidden"
+      >
+        <ContentEditorMenubar editorIdx={editorIdx} />
+        <Breadcrumbs editorIdx={editorIdx} />
 
-      <div ref={containerRef} className="flex-1 flex flex-row overflow-hidden">
-        {DOM_ORDER.map((view) => {
-          const isVisible = activeViews.includes(view);
-          // Insert a handle before every visible pane except the first, so one
-          // handle sits between each adjacent pair of visible panes.
-          const visibleIdx = visibleViews.indexOf(view);
-          const prevVisible =
-            visibleIdx > 0 ? visibleViews[visibleIdx - 1] : undefined;
+        <div
+          ref={containerRef}
+          className="flex-1 flex flex-row overflow-hidden"
+        >
+          {DOM_ORDER.map((view) => {
+            const isVisible = shownViews.includes(view);
+            // Insert a handle before every visible pane except the first, so one
+            // handle sits between each adjacent pair of visible panes.
+            const visibleIdx = visibleViews.indexOf(view);
+            const prevVisible =
+              visibleIdx > 0 ? visibleViews[visibleIdx - 1] : undefined;
 
-          return (
-            <React.Fragment key={view}>
-              {isVisible && prevVisible && (
-                <VerticalResizeHandle
-                  onMouseDown={handleMouseDown(prevVisible, view)}
-                  onDoubleClick={() => resetGap(prevVisible, view)}
-                />
-              )}
-              <div
-                className="flex flex-col overflow-hidden"
-                style={getPaneStyle(view)}
-                aria-hidden={!isVisible}
-              >
-                {paneContent[view]}
-              </div>
-            </React.Fragment>
-          );
-        })}
+            return (
+              <React.Fragment key={view}>
+                {isVisible && prevVisible && (
+                  <VerticalResizeHandle
+                    onMouseDown={handleMouseDown(prevVisible, view)}
+                    onDoubleClick={() => resetGap(prevVisible, view)}
+                  />
+                )}
+                <div
+                  className="flex flex-col overflow-hidden"
+                  style={getPaneStyle(view)}
+                  aria-hidden={!isVisible}
+                >
+                  {paneContent[view]}
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </EditorLayoutContext.Provider>
   );
 });
 

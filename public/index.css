@@ -1050,8 +1050,16 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   z-index: 50;
 }
 
+.z-\[1\] {
+  z-index: 1;
+}
+
 .col-span-2 {
   grid-column: span 2 / span 2;
+}
+
+.m-0 {
+  margin: 0px;
 }
 
 .m-2 {
@@ -1061,6 +1069,16 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 .-mx-1 {
   margin-left: -0.25rem;
   margin-right: -0.25rem;
+}
+
+.mx-1 {
+  margin-left: 0.25rem;
+  margin-right: 0.25rem;
+}
+
+.mx-1\.5 {
+  margin-left: 0.375rem;
+  margin-right: 0.375rem;
 }
 
 .mx-auto {
@@ -1109,6 +1127,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .ml-1 {
   margin-left: 0.25rem;
+}
+
+.ml-1\.5 {
+  margin-left: 0.375rem;
 }
 
 .ml-2 {
@@ -1221,6 +1243,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .h-1 {
   height: 0.25rem;
+}
+
+.h-1\.5 {
+  height: 0.375rem;
 }
 
 .h-10 {
@@ -1467,6 +1493,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   width: 2.25rem;
 }
 
+.w-\[1\.25rem\] {
+  width: 1.25rem;
+}
+
 .w-\[11px\] {
   width: 11px;
 }
@@ -1505,6 +1535,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .w-\[26rem\] {
   width: 26rem;
+}
+
+.w-\[38\%\] {
+  width: 38%;
 }
 
 .w-\[52px\] {
@@ -1616,6 +1650,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .max-w-lg {
   max-width: 32rem;
+}
+
+.max-w-sm {
+  max-width: 24rem;
 }
 
 .max-w-xs {
@@ -1747,6 +1785,12 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   -webkit-user-select: none;
      -moz-user-select: none;
           user-select: none;
+}
+
+.select-text {
+  -webkit-user-select: text;
+     -moz-user-select: text;
+          user-select: text;
 }
 
 .resize-none {
@@ -2100,6 +2144,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   border-color: hsl(var(--border) / 0.5);
 }
 
+.border-border\/60 {
+  border-color: hsl(var(--border) / 0.6);
+}
+
 .border-current {
   border-color: currentColor;
 }
@@ -2181,6 +2229,11 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   background-color: rgb(254 243 199 / var(--tw-bg-opacity));
 }
 
+.bg-amber-500 {
+  --tw-bg-opacity: 1;
+  background-color: rgb(245 158 11 / var(--tw-bg-opacity));
+}
+
 .bg-amber-500\/10 {
   background-color: rgb(245 158 11 / 0.1);
 }
@@ -2240,6 +2293,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 .bg-green-50 {
   --tw-bg-opacity: 1;
   background-color: rgb(240 253 244 / var(--tw-bg-opacity));
+}
+
+.bg-green-500\/5 {
+  background-color: rgb(34 197 94 / 0.05);
 }
 
 .bg-lime-100 {
@@ -2307,6 +2364,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 .bg-red-500 {
   --tw-bg-opacity: 1;
   background-color: rgb(239 68 68 / var(--tw-bg-opacity));
+}
+
+.bg-red-500\/5 {
+  background-color: rgb(239 68 68 / 0.05);
 }
 
 .bg-secondary {
@@ -2652,6 +2713,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   text-transform: capitalize;
 }
 
+.normal-case {
+  text-transform: none;
+}
+
 .italic {
   font-style: italic;
 }
@@ -2677,6 +2742,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   letter-spacing: 0.1em;
 }
 
+.tracking-normal {
+  letter-spacing: 0em;
+}
+
 .tracking-tight {
   letter-spacing: -0.025em;
 }
@@ -2691,6 +2760,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .tracking-widest {
   letter-spacing: 0.1em;
+}
+
+.text-accent-foreground {
+  color: hsl(var(--accent-foreground));
 }
 
 .text-amber-500 {
@@ -2734,6 +2807,15 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   color: hsl(var(--destructive-foreground));
 }
 
+.text-destructive\/70 {
+  color: hsl(var(--destructive) / 0.7);
+}
+
+.text-emerald-700 {
+  --tw-text-opacity: 1;
+  color: rgb(4 120 87 / var(--tw-text-opacity));
+}
+
 .text-faint {
   color: hsl(var(--faint));
 }
@@ -2769,6 +2851,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   color: hsl(var(--muted-foreground));
 }
 
+.text-muted-foreground\/70 {
+  color: hsl(var(--muted-foreground) / 0.7);
+}
+
 .text-orange-700 {
   --tw-text-opacity: 1;
   color: rgb(194 65 12 / var(--tw-text-opacity));
@@ -2799,6 +2885,11 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 .text-purple-700 {
   --tw-text-opacity: 1;
   color: rgb(126 34 206 / var(--tw-text-opacity));
+}
+
+.text-red-400 {
+  --tw-text-opacity: 1;
+  color: rgb(248 113 113 / var(--tw-text-opacity));
 }
 
 .text-red-500 {
@@ -2902,6 +2993,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .opacity-70 {
   opacity: 0.7;
+}
+
+.opacity-80 {
+  opacity: 0.8;
 }
 
 .shadow {
@@ -3098,6 +3193,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 div.basic-select > select {
   display: none;
+}
+
+.\[overflow-wrap\:anywhere\] {
+  overflow-wrap: anywhere;
 }
 
 .\[scrollbar-width\:none\] {
@@ -3380,6 +3479,14 @@ div.basic-select > select {
   background-color: hsl(var(--ring));
 }
 
+.enabled\:hover\:bg-accent:hover:enabled {
+  background-color: hsl(var(--accent));
+}
+
+.enabled\:hover\:text-accent-foreground:hover:enabled {
+  color: hsl(var(--accent-foreground));
+}
+
 .disabled\:pointer-events-none:disabled {
   pointer-events: none;
 }
@@ -3390,6 +3497,10 @@ div.basic-select > select {
 
 .disabled\:cursor-not-allowed:disabled {
   cursor: not-allowed;
+}
+
+.disabled\:opacity-40:disabled {
+  opacity: 0.4;
 }
 
 .disabled\:opacity-50:disabled {
@@ -3660,6 +3771,11 @@ div.basic-select > select {
   border-color: rgb(39 39 42 / var(--tw-border-opacity));
 }
 
+:is(.dark .dark\:bg-amber-400) {
+  --tw-bg-opacity: 1;
+  background-color: rgb(251 191 36 / var(--tw-bg-opacity));
+}
+
 :is(.dark .dark\:bg-amber-900\/30) {
   background-color: rgb(120 53 15 / 0.3);
 }
@@ -3727,6 +3843,11 @@ div.basic-select > select {
 :is(.dark .dark\:text-blue-400) {
   --tw-text-opacity: 1;
   color: rgb(96 165 250 / var(--tw-text-opacity));
+}
+
+:is(.dark .dark\:text-emerald-300) {
+  --tw-text-opacity: 1;
+  color: rgb(110 231 183 / var(--tw-text-opacity));
 }
 
 :is(.dark .dark\:text-green-300) {
@@ -3964,6 +4085,10 @@ div.basic-select > select {
   height: 0.875rem;
 }
 
+.\[\&\>svg\]\:h-auto>svg {
+  height: auto;
+}
+
 .\[\&\>svg\]\:h-full>svg {
   height: 100%;
 }
@@ -3974,6 +4099,10 @@ div.basic-select > select {
 
 .\[\&\>svg\]\:w-full>svg {
   width: 100%;
+}
+
+.\[\&\>svg\]\:max-w-full>svg {
+  max-width: 100%;
 }
 
 .\[\&_\[cmdk-group-heading\]\]\:px-2 [cmdk-group-heading] {

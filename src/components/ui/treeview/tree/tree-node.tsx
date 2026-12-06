@@ -1,5 +1,9 @@
 import { NodeController } from "./controllers/node-controller";
 import {
+  GIT_STATUS_LABEL,
+  GIT_STATUS_TEXT_CLASS,
+} from "./git-decorations.core";
+import {
   Folder,
   FolderClosed,
   File,
@@ -24,6 +28,8 @@ function TreeNode({ node }: TreeNodeProps) {
     ) : (
       <FolderClosed className="w-4 h-4 text-icon-faint pointer-events-none" />
     );
+  const gitStatus = node.gitStatus;
+  const gitDirty = node.hasGitChanges;
   return (
     // h-6 = 24px — must match TREE_ROW_HEIGHT in tree-container.tsx
     <div className="flex flex-row items-center gap-1.5 h-6 min-w-0 pr-2">
@@ -41,11 +47,24 @@ function TreeNode({ node }: TreeNodeProps) {
       </span>
       <span
         className={`truncate ${
-          !node.data.isLeaf && !node.isSelected ? "text-faint" : ""
+          gitStatus
+            ? GIT_STATUS_TEXT_CLASS[gitStatus]
+            : !node.data.isLeaf && !node.isSelected
+              ? "text-faint"
+              : ""
         }`}
+        data-git-status={gitStatus}
+        title={gitStatus ? `Git: ${GIT_STATUS_LABEL[gitStatus]}` : undefined}
       >
         {node.data.name}
       </span>
+      {gitDirty && (
+        <span
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400"
+          data-git-dirty-folder="true"
+          title="Contains uncommitted changes"
+        />
+      )}
     </div>
   );
 }

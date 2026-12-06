@@ -38,6 +38,7 @@ import {
   Server,
 } from "lucide-react";
 import { GitInfo, Plugin } from "electron/src/project";
+import { buildDisplayNameMap } from "./repo/repo-display.core";
 import { RepoCommits } from "./repo/repo-commits";
 import SidebarEmptyState from "./sidebar-empty-state";
 
@@ -73,14 +74,17 @@ function ChangedFileRow({
   id,
   clickable,
   iconMeta,
+  displayNames,
   plugins,
 }: {
   id: string;
   clickable: boolean;
   iconMeta: Map<string, IconMeta>;
+  displayNames: Map<string, string>;
   plugins: Plugin[];
 }) {
   const name = resultName(id);
+  const displayName = displayNames.get(id);
   const meta = iconMeta.get(id);
   const content = (
     <>
@@ -93,7 +97,12 @@ function ChangedFileRow({
         />
       </span>
       <span className={"truncate flex-1" + (clickable ? "" : " line-through")}>
-        {name}
+        {displayName ?? name}
+        {displayName && (
+          <span className="ml-1.5 text-xs text-faint" data-repo-file-name>
+            {name}
+          </span>
+        )}
       </span>
     </>
   );
@@ -150,6 +159,7 @@ function FolderGroup({
   collapsed,
   onToggle,
   iconMeta,
+  displayNames,
   plugins,
 }: {
   label: string;
@@ -158,6 +168,7 @@ function FolderGroup({
   collapsed: boolean;
   onToggle: () => void;
   iconMeta: Map<string, IconMeta>;
+  displayNames: Map<string, string>;
   plugins: Plugin[];
 }) {
   return (
@@ -192,6 +203,7 @@ function FolderGroup({
             id={id}
             clickable={clickable}
             iconMeta={iconMeta}
+            displayNames={displayNames}
             plugins={plugins}
           />
         ))}
@@ -210,6 +222,7 @@ function FileGroup({
   collapsedGroups,
   onToggle,
   iconMeta,
+  displayNames,
   plugins,
 }: {
   groupKey: string;
@@ -219,6 +232,7 @@ function FileGroup({
   collapsedGroups: Set<string>;
   onToggle: (key: string) => void;
   iconMeta: Map<string, IconMeta>;
+  displayNames: Map<string, string>;
   plugins: Plugin[];
 }) {
   if (files.length === 0) return null;
@@ -255,6 +269,7 @@ function FileGroup({
             collapsed={collapsedGroups.has(`${groupKey}:${folder.dir}`)}
             onToggle={() => onToggle(`${groupKey}:${folder.dir}`)}
             iconMeta={iconMeta}
+            displayNames={displayNames}
             plugins={plugins}
           />
         ))}
@@ -276,6 +291,7 @@ function RepoBody({ info }: { info: GitInfo }) {
   const plugins = useAppSelector(selectProjectPlugins);
   // Icon-relevant fields per file id, resolved from the structure in one walk.
   const iconMeta = useMemo(() => buildIconMetaMap(structure), [structure]);
+  const displayNames = useMemo(() => buildDisplayNameMap(structure), [structure]);
 
   // Set of *collapsed* group keys — empty means all expanded, so groups default
   // open. Reset whenever git info refreshes (mirrors search's reset-on-results).
@@ -355,6 +371,7 @@ function RepoBody({ info }: { info: GitInfo }) {
                 collapsedGroups={collapsedGroups}
                 onToggle={toggleGroup}
                 iconMeta={iconMeta}
+                displayNames={displayNames}
                 plugins={plugins}
               />
             ))

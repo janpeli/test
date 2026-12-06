@@ -3,13 +3,17 @@ import {
   LOG_FORMAT,
   assertValidRelativePath,
   assertValidRev,
+  UNCOMMITTED_HASH,
   isMissingObjectError,
+  isNoBlameBaseError,
   isUnbornBranchError,
   mapToProjectRelative,
+  parseBlamePorcelain,
   parseLog,
   parseNameStatus,
   toFileHistory,
   toProjectRelative,
+  uncommittedBlame,
 } from "./git.core";
 
 const rec = (h: string, a: string, d: string, s: string, ns = "") =>
@@ -123,5 +127,64 @@ describe("error classifiers", () => {
   it("detects unborn branches", () => {
     expect(isUnbornBranchError("fatal: your current branch 'main' does not have any commits yet")).toBe(true);
     expect(isUnbornBranchError("fatal: bad object HEAD")).toBe(false);
+  });
+});
+
+describe("parseBlamePorcelain", () => {
+  const A = "0e37a4ca5d7c7deeb0111ee158ac539439b12690";
+  const B = "5abaa58d29dfe046d9a01a5916e33a436ee6b61c";
+  const Z = UNCOMMITTED_HASH;
+  const meta = (author: string, time: number, summary: string, extra = "") =>
+    `author ${author}\nauthor-mail <x@y>\nauthor-time ${time}\nauthor-tz +0100\n` +
+    `committer ${author}\ncommitter-mail <x@y>\ncommitter-time ${time}\ncommitter-tz +0100\n` +
+    `summary ${summary}\n${extra}filename proj/t.yaml\n`;
+  // Real porcelain shape: metadata only on a commit's first appearance, later
+  // groups of the same commit carry just the header (no filename line).
+  const raw =
+    `${A} 1 1 1\n` + meta("Ann", 1700000000, "first commit", "boundary\n") + "\tgeneral:\n" +
+    `${B} 2 2 1\n` + meta("Bob", 1700086400, "second", `previous ${A} proj/t.yaml\n`) + "\t  name: b\n" +
+    `${A} 3 3 2\n\t  desc: x\n` +
+    `${A} 4 4\n\tcols:\n` +
+    `${Z} 5 5 1\n` + meta("Not Committed Yet", 1700100000, "Version of proj/t.yaml from proj/t.yaml") + "\t\tTAB inside\n";
+
+  it("parses lines, reusing cached commit metadata", () => {
+    const out = parseBlamePorcelain(raw);
+    expect(out.map((l) => [l.line, l.hash, l.author, l.summary, l.content])).toEqual([
+      [1, A, "Ann", "first commit", "general:"],
+      [2, B, "Bob", "second", "  name: b"],
+      [3, A, "Ann", "first commit", "  desc: x"],
+      [4, A, "Ann", "first commit", "cols:"],
+      [5, Z, "Not committed", "", "\tTAB inside"],
+    ]);
+    expect(out[0].date).toBe(new Date(1700000000 * 1000).toISOString());
+  });
+
+  it("handles empty output and a content line that looks like a header", () => {
+    expect(parseBlamePorcelain("")).toEqual([]);
+    const tricky = `${A} 1 1 1\n` + meta("Ann", 1, "s") + `\t${B} 9 9 9\n`;
+    const out = parseBlamePorcelain(tricky);
+    expect(out).toHaveLength(1);
+    expect(out[0].content).toBe(`${B} 9 9 9`);
+  });
+});
+
+describe("uncommittedBlame", () => {
+  it("marks every line uncommitted; trailing newline ends the last line", () => {
+    const out = uncommittedBlame("a\nb\n", "2026-01-01T00:00:00.000Z");
+    expect(out.map((l) => [l.line, l.hash, l.content])).toEqual([
+      [1, UNCOMMITTED_HASH, "a"],
+      [2, UNCOMMITTED_HASH, "b"],
+    ]);
+    expect(out[0].author).toBe("Not committed");
+    expect(uncommittedBlame("", "x")).toEqual([]);
+    expect(uncommittedBlame("x", "d")).toHaveLength(1);
+  });
+});
+
+describe("isNoBlameBaseError", () => {
+  it("recognises untracked files and unborn branches only", () => {
+    expect(isNoBlameBaseError("fatal: no such path 'proj/u.yaml' in HEAD")).toBe(true);
+    expect(isNoBlameBaseError("fatal: no such ref: HEAD")).toBe(true);
+    expect(isNoBlameBaseError("fatal: Unable to create '.git/index.lock'")).toBe(false);
   });
 });

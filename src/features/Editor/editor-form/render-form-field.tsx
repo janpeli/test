@@ -10,6 +10,7 @@ import { JSONSchema } from "@/lib/JSONSchemaToZod";
 import { EditorSingleField } from "./single-fields/editor-single-field";
 import EditorFormTooltip from "./layout/editor-form-tooltip";
 import { Table } from "./table/table";
+import { FieldBlameIndicator } from "./field-blame";
 import {
   Section,
   SectionContent,
@@ -57,6 +58,7 @@ function RenderFormFieldComponent({
                 <EditorFormTooltip tooltip={schemaField.description || ""}>
                   <span>{schemaField.title ? schemaField.title : zodKey}</span>
                 </EditorFormTooltip>
+                <FieldBlameIndicator zodKey={zodKey} className="ml-2" />
               </SectionTitle>
             </SectionHeader>
             <SectionContent>
@@ -88,6 +90,7 @@ function RenderFormFieldComponent({
                 <EditorFormTooltip tooltip={schemaField.description || ""}>
                   <span>{schemaField.title || zodKey}</span>
                 </EditorFormTooltip>
+                <FieldBlameIndicator zodKey={zodKey} className="ml-2" />
               </SectionTitle>
             </SectionHeader>
             <SectionContent className="grid grid-cols-2 gap-3">

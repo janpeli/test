@@ -9,6 +9,7 @@ import {
   ReorderLast,
   ScrollPosition,
 } from "./editor-api.slice";
+import { focusView, switchToView } from "@/lib/pane-layout.core";
 
 //HELPER FUNCTIONS
 function createEditor(): EditorState {
@@ -287,6 +288,22 @@ const reducers = {
       }
     }
   },
+  // Narrow-editor view switch (see `switchToView`): makes `view` the displayed
+  // view — brought to the front if open, otherwise replacing the displayed one.
+  switchFileActiveView: (
+    state: EditorApiState,
+    action: PayloadAction<{ fileId: string; view: EditorModeType }>
+  ) => {
+    const { fileId, view } = action.payload;
+    for (const editor of state.editors) {
+      const file = editor.editedFiles.find((f) => f.id === fileId);
+      if (file) {
+        const next = switchToView(file.activeViews, view);
+        if (next !== file.activeViews) file.activeViews = [...next];
+        break;
+      }
+    }
+  },
   updateFileScrollPositionForMode: (
     state: EditorApiState,
     action: PayloadAction<{
@@ -356,9 +373,9 @@ const reducers = {
       const file = editor.editedFiles.find((f) => f.id === fileId);
       if (file) {
         file.historySelection = selection;
-        if (show && !file.activeViews.includes("HISTORY")) {
-          file.activeViews.push("HISTORY");
-        }
+        // Make HISTORY the most recently opened view, so it is the one shown
+        // when the editor is too narrow for a split (see pane-layout.core).
+        if (show) file.activeViews = [...focusView(file.activeViews, "HISTORY")];
         break;
       }
     }

@@ -10,6 +10,7 @@ import {
   addEditedFileInOtherView,
   setEditorActive,
   toggleFileActiveView,
+  switchFileActiveView,
   ScrollPosition,
   updateFileScrollPositionForMode,
   setFilePaneSizes,
@@ -161,6 +162,15 @@ export const setActiveProduct = (fileId: string, productName: string) => {
 
 export const toggleFileView = (fileId: string, view: EditorModeType) => {
   store.dispatch(toggleFileActiveView({ fileId, view }));
+};
+
+/**
+ * Shows `view` when the editor is too narrow for a split (used instead of
+ * toggling): an open view is brought to the front, a closed one replaces the
+ * displayed view, so the split restored on widening keeps its size.
+ */
+export const switchFileView = (fileId: string, view: EditorModeType) => {
+  store.dispatch(switchFileActiveView({ fileId, view }));
 };
 
 export const setPaneSizes = (
