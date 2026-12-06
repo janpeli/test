@@ -357,6 +357,7 @@ function copyFolderRecursive(source: string, destination: string): void {
   } catch (error) {
     throw new Error(
       `Failed to copy from ${source} to ${destination}: ${error}`,
+      { cause: error },
     );
   }
 }

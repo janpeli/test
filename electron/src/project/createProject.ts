@@ -111,7 +111,7 @@ async function directoryExists(dirPath: string): Promise<boolean> {
   try {
     const stats = await fs.promises.stat(dirPath);
     return stats.isDirectory();
-  } catch (error) {
+  } catch {
     return false;
   }
 }

@@ -6,7 +6,7 @@
     "dev": "vite",
     "generate-notices": "node scripts/generate-notices.cjs",
     "build": "npm run generate-notices && tsc && vite build && electron-builder",
-    "lint": "eslint src --report-unused-disable-directives --max-warnings 0",
+    "lint": "eslint src electron --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

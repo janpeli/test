@@ -24,7 +24,7 @@ export async function loadPlugin(configPath: string): Promise<Plugin> {
       try {
         const definition = await fileWriter.readTextFile(baseObject.definition);
         baseObject.definition = definition;
-      } catch (error) {
+      } catch {
         console.warn(
           `No definition found in ${baseObject.definition} or unable to access it`,
         );
@@ -33,7 +33,7 @@ export async function loadPlugin(configPath: string): Promise<Plugin> {
       try {
         const template = await fileWriter.readTextFile(baseObject.template);
         baseObject.template = template;
-      } catch (error) {
+      } catch {
         console.warn(
           `No template found in ${baseObject.template} or unable to access it`,
         );
@@ -58,7 +58,7 @@ export async function loadPlugin(configPath: string): Promise<Plugin> {
             product.definition = await fileWriter.readTextFile(
               product.definition,
             );
-          } catch (error) {
+          } catch {
             console.warn(
               `No product template found in ${product.definition} or unable to access it`,
             );
@@ -90,7 +90,7 @@ export async function loadPlugin(configPath: string): Promise<Plugin> {
     try {
       const model_schema = await fileWriter.readTextFile(plugin.model_schema);
       plugin.model_schema = model_schema;
-    } catch (error) {
+    } catch {
       console.warn(
         `No model schema found in ${plugin.model_schema} or unable to access it`,
       );
@@ -99,7 +99,7 @@ export async function loadPlugin(configPath: string): Promise<Plugin> {
 
     return plugin;
   } catch (error) {
-    throw new Error(`Error loading config: ${error}`);
+    throw new Error(`Error loading config: ${error}`, { cause: error });
   }
 }
 
@@ -136,7 +136,8 @@ export async function getPlugins(folderPath: string): Promise<Plugin[]> {
           configsArray.push(config);
         } catch (error) {
           console.warn(
-            `No config.yaml found in ${dir.name} or unable to access it`,
+            `No config.yaml found in ${dir.name} or unable to load it:`,
+            error,
           );
         }
       }
@@ -144,6 +145,6 @@ export async function getPlugins(folderPath: string): Promise<Plugin[]> {
 
     return configsArray;
   } catch (error) {
-    throw new Error(`Error loading model configs: ${error}`);
+    throw new Error(`Error loading model configs: ${error}`, { cause: error });
   }
 }
