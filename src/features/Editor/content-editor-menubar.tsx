@@ -123,7 +123,7 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   return (
     <div className="flex flex-row items-center justify-between h-[30px] border-b border-border bg-card px-2 gap-2">
       <div className="flex items-center gap-1.5 min-w-0">
-        <div className="inline-flex items-stretch h-[21px] rounded-[5px] border border-border overflow-hidden">
+        <div className="inline-flex shrink-0 items-stretch h-[21px] rounded-[5px] border border-border overflow-hidden">
           {availableModes.map((mode) => (
             <Toggle
               key={mode}
@@ -139,7 +139,7 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
 
         {hasProductMode && products.length > 0 && (
           <div
-            className="inline-flex items-stretch h-[21px] rounded-[5px] border border-border overflow-hidden"
+            className="inline-flex min-w-0 items-stretch h-[21px] rounded-[5px] border border-border overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
             role="group"
             aria-label="Products"
           >
@@ -147,19 +147,19 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
               <Toggle
                 key={product.name}
                 size="sm"
-                className={segItem}
+                className={`${segItem} shrink-0 max-w-[160px] whitespace-nowrap`}
                 title={`Product: ${product.name}`}
                 pressed={productActive && activeProduct?.name === product.name}
                 onPressedChange={() => handleSelectProduct(product.name)}
               >
-                {product.name}
+                <span className="truncate">{product.name}</span>
               </Toggle>
             ))}
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         {openFile && (
           <Toggle
             variant="outline"
@@ -271,8 +271,10 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
           size="icon"
           className="h-[21px] w-[21px] text-muted-foreground"
           title="Save file"
+          disabled={!openFile}
           onClick={async () => {
-            await saveEditedFile(openFile?.id as string);
+            if (!openFile) return;
+            await saveEditedFile(openFile.id);
           }}
         >
           <Save className="h-[15px] w-[15px]" />

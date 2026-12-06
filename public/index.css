@@ -1569,6 +1569,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   max-width: 150px;
 }
 
+.max-w-\[160px\] {
+  max-width: 160px;
+}
+
 .max-w-\[60vw\] {
   max-width: 60vw;
 }
@@ -1951,6 +1955,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .overflow-x-hidden {
   overflow-x: hidden;
+}
+
+.overflow-y-hidden {
+  overflow-y: hidden;
 }
 
 .truncate {
@@ -3056,6 +3064,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 div.basic-select > select {
   display: none;
+}
+
+.\[scrollbar-width\:none\] {
+  scrollbar-width: none;
 }
 
 .file\:border-0::file-selector-button {

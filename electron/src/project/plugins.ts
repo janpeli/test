@@ -3,6 +3,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { FileWriter } from "../file-writer";
 import { Plugin } from "./index.ts";
+import { dedupeProductsByName } from "./plugin-products.core";
 
 /**
  * Loads a plugin configuration from a YAML file and resolves all file references
@@ -41,6 +42,17 @@ export async function loadPlugin(configPath: string): Promise<Plugin> {
 
       // Inline each product's template source, mirroring definition/template above.
       if (baseObject.products) {
+        // Product names must be unique per object type (they are the product's
+        // identity in the renderer); keep the first and warn about the rest.
+        const { products, duplicates } = dedupeProductsByName(
+          baseObject.products,
+        );
+        if (duplicates.length > 0) {
+          console.warn(
+            `Plugin "${plugin.name}", object type "${baseObject.name}": duplicate product name(s) ignored: ${[...new Set(duplicates)].join(", ")}`,
+          );
+        }
+        baseObject.products = products;
         for (const product of baseObject.products) {
           try {
             product.definition = await fileWriter.readTextFile(
