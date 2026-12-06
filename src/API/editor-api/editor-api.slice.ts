@@ -63,6 +63,10 @@ export interface EditedFile {
   // disk and refreshed after every successful save. Sent back as
   // `expectedMtimeMs` on save so the main process can detect external changes.
   mtimeMs?: number;
+  // Entry selected in the HISTORY pane: "WORKTREE" (uncommitted changes) or a
+  // commit hash. Undefined until the pane picks its default (worktree when the
+  // file has changes, else the newest commit). Set by openFileHistory().
+  historySelection?: "WORKTREE" | string;
 }
 
 export interface Reorder {
@@ -105,6 +109,7 @@ export const {
   setFileDirty,
   markFormEdited,
   markFileSaved,
+  setFileHistorySelection,
 } = editorAPISlice.actions;
 
 export default editorAPISlice.reducer;

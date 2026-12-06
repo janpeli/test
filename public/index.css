@@ -994,6 +994,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   right: 0.125rem;
 }
 
+.right-1 {
+  right: 0.25rem;
+}
+
 .right-2 {
   right: 0.5rem;
 }
@@ -1081,6 +1085,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .mb-1 {
   margin-bottom: 0.25rem;
+}
+
+.mb-1\.5 {
+  margin-bottom: 0.375rem;
 }
 
 .mb-2 {
@@ -1295,12 +1303,20 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   height: 1px;
 }
 
+.h-\[20px\] {
+  height: 20px;
+}
+
 .h-\[21px\] {
   height: 21px;
 }
 
 .h-\[22px\] {
   height: 22px;
+}
+
+.h-\[26px\] {
+  height: 26px;
 }
 
 .h-\[30px\] {
@@ -1497,6 +1513,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .w-\[60vw\] {
   width: 60vw;
+}
+
+.w-\[7ch\] {
+  width: 7ch;
 }
 
 .w-auto {
@@ -2496,6 +2516,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   padding-left: 1rem;
 }
 
+.pl-6 {
+  padding-left: 1.5rem;
+}
+
 .pl-7 {
   padding-left: 1.75rem;
 }
@@ -2674,6 +2698,11 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   color: rgb(245 158 11 / var(--tw-text-opacity));
 }
 
+.text-amber-600 {
+  --tw-text-opacity: 1;
+  color: rgb(217 119 6 / var(--tw-text-opacity));
+}
+
 .text-amber-700 {
   --tw-text-opacity: 1;
   color: rgb(180 83 9 / var(--tw-text-opacity));
@@ -2760,6 +2789,11 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .text-primary-foreground {
   color: hsl(var(--primary-foreground));
+}
+
+.text-purple-600 {
+  --tw-text-opacity: 1;
+  color: rgb(147 51 234 / var(--tw-text-opacity));
 }
 
 .text-purple-700 {
@@ -3087,6 +3121,14 @@ div.basic-select > select {
   font-weight: 500;
 }
 
+.placeholder\:text-faint::-moz-placeholder {
+  color: hsl(var(--faint));
+}
+
+.placeholder\:text-faint::placeholder {
+  color: hsl(var(--faint));
+}
+
 .placeholder\:text-muted-foreground::-moz-placeholder {
   color: hsl(var(--muted-foreground));
 }
@@ -3252,6 +3294,10 @@ div.basic-select > select {
   box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 
+.focus\:flex:focus {
+  display: flex;
+}
+
 .focus\:bg-accent:focus {
   background-color: hsl(var(--accent));
 }
@@ -3338,12 +3384,28 @@ div.basic-select > select {
   pointer-events: none;
 }
 
+.disabled\:cursor-default:disabled {
+  cursor: default;
+}
+
 .disabled\:cursor-not-allowed:disabled {
   cursor: not-allowed;
 }
 
 .disabled\:opacity-50:disabled {
   opacity: 0.5;
+}
+
+.disabled\:hover\:bg-transparent:hover:disabled {
+  background-color: transparent;
+}
+
+.group:focus-within .group-focus-within\:flex {
+  display: flex;
+}
+
+.group:focus-within .group-focus-within\:pr-7 {
+  padding-right: 1.75rem;
 }
 
 .group:focus-within .group-focus-within\:opacity-100 {
@@ -3354,8 +3416,16 @@ div.basic-select > select {
   visibility: visible;
 }
 
+.group:hover .group-hover\:flex {
+  display: flex;
+}
+
 .group:hover .group-hover\:bg-primary {
   background-color: hsl(var(--primary));
+}
+
+.group:hover .group-hover\:pr-7 {
+  padding-right: 1.75rem;
 }
 
 .group:hover .group-hover\:opacity-100 {
@@ -3644,14 +3714,29 @@ div.basic-select > select {
   color: rgb(252 211 77 / var(--tw-text-opacity));
 }
 
+:is(.dark .dark\:text-amber-400) {
+  --tw-text-opacity: 1;
+  color: rgb(251 191 36 / var(--tw-text-opacity));
+}
+
 :is(.dark .dark\:text-blue-300) {
   --tw-text-opacity: 1;
   color: rgb(147 197 253 / var(--tw-text-opacity));
 }
 
+:is(.dark .dark\:text-blue-400) {
+  --tw-text-opacity: 1;
+  color: rgb(96 165 250 / var(--tw-text-opacity));
+}
+
 :is(.dark .dark\:text-green-300) {
   --tw-text-opacity: 1;
   color: rgb(134 239 172 / var(--tw-text-opacity));
+}
+
+:is(.dark .dark\:text-green-400) {
+  --tw-text-opacity: 1;
+  color: rgb(74 222 128 / var(--tw-text-opacity));
 }
 
 :is(.dark .dark\:text-lime-300) {
@@ -3672,6 +3757,11 @@ div.basic-select > select {
 :is(.dark .dark\:text-purple-300) {
   --tw-text-opacity: 1;
   color: rgb(216 180 254 / var(--tw-text-opacity));
+}
+
+:is(.dark .dark\:text-purple-400) {
+  --tw-text-opacity: 1;
+  color: rgb(192 132 252 / var(--tw-text-opacity));
 }
 
 :is(.dark .dark\:text-red-300) {

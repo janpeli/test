@@ -5,6 +5,7 @@ import {
   addEditedFileInOtherView,
   removeEditedFile,
   setOpenFileId,
+  setFileHistorySelection,
   initialState,
   type EditorApiState,
   type EditedFile,
@@ -103,5 +104,37 @@ describe("editor-api open-editor (pane) history", () => {
     expect(state.editors.map((e) => e.editedFiles.map((f) => f.id))).toEqual([
       ["A"],
     ]);
+  });
+});
+
+describe("setFileHistorySelection", () => {
+  it("sets the selection and shows HISTORY without toggling it off", () => {
+    let state = run(addEditedFile(file("A")));
+    state = reducer(
+      state,
+      setFileHistorySelection({ fileId: "A", selection: "WORKTREE", show: true })
+    );
+    expect(activeEditor(state).editedFiles[0].historySelection).toBe("WORKTREE");
+    expect(activeEditor(state).editedFiles[0].activeViews).toEqual([
+      "SOURCE",
+      "HISTORY",
+    ]);
+    state = reducer(
+      state,
+      setFileHistorySelection({ fileId: "A", selection: "abc123", show: true })
+    );
+    expect(activeEditor(state).editedFiles[0].historySelection).toBe("abc123");
+    expect(activeEditor(state).editedFiles[0].activeViews).toEqual([
+      "SOURCE",
+      "HISTORY",
+    ]);
+  });
+
+  it("does not show HISTORY unless asked", () => {
+    const state = reducer(
+      run(addEditedFile(file("A"))),
+      setFileHistorySelection({ fileId: "A", selection: "abc123" })
+    );
+    expect(activeEditor(state).editedFiles[0].activeViews).toEqual(["SOURCE"]);
   });
 });

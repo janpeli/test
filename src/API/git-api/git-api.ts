@@ -7,13 +7,36 @@ import {
 } from "./git-api.slice";
 import { addErrorMessage } from "../GUI-api/status-panel-api";
 
+let inFlight = false;
+let pending = false;
+
 /**
  * Re-reads git information for the currently open project folder and pushes it
  * into the `gitAPI` slice. A no-op (clears state) when no project is open.
- * Called on project open, on the Repo panel mounting, and from its refresh
- * button.
+ * Called on project open, on the Repo panel mounting, from its refresh button,
+ * after app actions, and by the `.git` watcher / window focus.
+ *
+ * Coalesced: at most one read is in flight plus one pending re-run, so bursts
+ * of calls cost <= 2 IPC round-trips. Callers' promises resolve when the burst
+ * they joined has finished.
  */
-export const refreshGitInfo = async () => {
+export const refreshGitInfo = async (): Promise<void> => {
+  if (inFlight) {
+    pending = true;
+    return;
+  }
+  inFlight = true;
+  try {
+    do {
+      pending = false;
+      await readGitInfoOnce();
+    } while (pending);
+  } finally {
+    inFlight = false;
+  }
+};
+
+const readGitInfoOnce = async () => {
   const folderPath = store.getState().projectAPI.folderPath;
   if (!folderPath) {
     clearGitInfo();

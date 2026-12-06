@@ -17,6 +17,7 @@ import {
   setFileActiveProduct,
   markFormEdited,
   markFileSaved,
+  setFileHistorySelection,
 } from "./editor-api.slice";
 import { store } from "@/app/store";
 import { clearCanvasView } from "@/lib/canvas/canvas-view-store";
@@ -266,6 +267,36 @@ export const openFileById = async (id: string) => {
     sufix
   );
   store.dispatch(addEditedFile({ ...editedFile, mtimeMs }));
+};
+
+/**
+ * Opens a file with its HISTORY view shown and `selection` selected: either
+ * `"WORKTREE"` (uncommitted changes vs HEAD) or a commit hash. A hash that is
+ * not in the file's loaded history is still diffed (at the file's current
+ * path). The HISTORY view is made active, never toggled off when already
+ * shown. No-op when the file can't be opened (stale id, external file).
+ */
+export const openFileHistory = async (
+  fileId: string,
+  selection: "WORKTREE" | string
+): Promise<void> => {
+  // An already-open file is just activated (no disk re-read); otherwise it is
+  // opened normally.
+  if (getEditedFileById(fileId)) store.dispatch(setOpenFileId(fileId));
+  else await openFileById(fileId);
+  if (!getEditedFileById(fileId)) return;
+  store.dispatch(setFileHistorySelection({ fileId, selection, show: true }));
+};
+
+/**
+ * Sets the entry selected in a file's HISTORY pane (`"WORKTREE"` or a hash);
+ * `undefined` resets it to the pane's default.
+ */
+export const setHistorySelection = (
+  fileId: string,
+  selection: "WORKTREE" | string | undefined
+) => {
+  store.dispatch(setFileHistorySelection({ fileId, selection }));
 };
 
 /**

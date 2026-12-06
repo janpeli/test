@@ -15,7 +15,7 @@
 import type { ExportImageProps } from "./project";
 import type { RenderProductProps, RenderProductResult } from "./products";
 import type { SearchProjectProps, SearchResult } from "./search";
-import type { GitInfo, GitCommit } from "./git";
+import type { GitInfo, GitCommit, GitCommitFile } from "./git";
 import type {
   ValidationResult,
   ReloadPluginProps,
@@ -183,11 +183,24 @@ export type ProjectIpcContract = {
     folderPath: string,
     filePath: string
   ) => Promise<GitCommit[]>;
-  getFileGitDiff: (
+  getFileAtRevision: (
     folderPath: string,
     filePath: string,
+    rev: string
+  ) => Promise<string | null>;
+  getCommitFiles: (
+    folderPath: string,
     hash: string
-  ) => Promise<string>;
+  ) => Promise<GitCommitFile[]>;
+  getCommitLog: (
+    folderPath: string,
+    skip: number,
+    maxCount: number
+  ) => Promise<GitCommit[]>;
+  // Starts (replacing any previous) a debounced watcher on the project's git
+  // dirs for the calling window; changes arrive via `onGitChanged`.
+  watchGitRepo: (folderPath: string) => Promise<void>;
+  unwatchGitRepo: () => Promise<void>;
   exportImage: (props: ExportImageProps) => Promise<string>;
   validatePluginFile: (props: {
     filePath: string;
@@ -222,9 +235,31 @@ export const METHOD_CHANNELS: Record<keyof ProjectIpcContract, string> = {
   searchProject: "search-project",
   getGitInfo: "get-git-info",
   getFileGitHistory: "get-file-git-history",
-  getFileGitDiff: "get-file-git-diff",
+  getFileAtRevision: "get-file-at-revision",
+  getCommitFiles: "get-commit-files",
+  getCommitLog: "get-commit-log",
+  watchGitRepo: "watch-git-repo",
+  unwatchGitRepo: "unwatch-git-repo",
   exportImage: "export-image",
   validatePluginFile: "validate-plugin-file",
   reloadPlugin: "reload-plugin",
   createPluginFile: "create-plugin-file",
 };
+
+// ---------------------------------------------------------------------------
+// Push events (main -> renderer). Separate from METHOD_CHANNELS: these are
+// `webContents.send` / `ipcRenderer.on` channels, not invoke handlers. Each
+// maps to an `on<Name>(cb) => unsubscribe` subscriber on `window.project`.
+// ---------------------------------------------------------------------------
+
+export type ProjectEventContract = {
+  // Fired (debounced) after the open repo's git dir / refs changed.
+  onGitChanged: (cb: () => void) => () => void;
+};
+
+export const EVENT_CHANNELS: Record<keyof ProjectEventContract, string> = {
+  onGitChanged: "git-changed",
+};
+
+/** The full `window.project` surface: invoke methods + event subscribers. */
+export type ProjectApi = ProjectIpcContract & ProjectEventContract;

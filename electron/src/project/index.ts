@@ -1,4 +1,5 @@
-import { ipcMain } from "electron";
+import { ipcMain, type WebContents } from "electron";
+import { watchGitRepo, unwatchGitRepo } from "./git-watcher";
 import {
   createFolder,
   deleteFile,
@@ -23,7 +24,13 @@ import scanPlugins, {
 } from "./plugin-definitions";
 import { renderProduct } from "./products";
 import { searchProject } from "./search";
-import { getGitInfo, getFileGitHistory, getFileGitDiff } from "./git";
+import {
+  getGitInfo,
+  getFileGitHistory,
+  getFileAtRevision,
+  getCommitFiles,
+  getCommitLog,
+} from "./git";
 import { validatePluginFile } from "./plugin-validator";
 import path from "node:path";
 import fs from "node:fs";
@@ -50,7 +57,13 @@ export type {
 } from "./ipc-contract";
 export type { RenderProductProps, RenderProductResult } from "./products";
 export type { SearchProjectProps, SearchResult, SearchOptions } from "./search";
-export type { GitInfo, GitCommit, GitRemote } from "./git";
+export type {
+  GitInfo,
+  GitCommit,
+  GitRemote,
+  GitCommitFile,
+  GitCommitFileStatus,
+} from "./git";
 export type { ExportImageProps } from "./project";
 export type { ValidationResult, ReloadPluginProps, CreatePluginFileProps } from "./plugin-validator";
 
@@ -59,8 +72,11 @@ export type { ValidationResult, ReloadPluginProps, CreatePluginFileProps } from 
 // literal being typed as the full map forces exactly one entry per method (the
 // completeness check the loop below cannot provide at runtime). Handlers may
 // return either the value or a promise of it (ipcMain.handle awaits both).
+// The two watcher methods need the calling webContents, so they are registered
+// separately (see `senderHandlers`) and excluded here.
+type SenderMethod = "watchGitRepo" | "unwatchGitRepo";
 type HandlerMap = {
-  [K in keyof ProjectIpcContract]: (
+  [K in Exclude<keyof ProjectIpcContract, SenderMethod>]: (
     ...args: Parameters<ProjectIpcContract[K]>
   ) => Awaited<ReturnType<ProjectIpcContract[K]>> | ReturnType<ProjectIpcContract[K]>;
 };
@@ -89,8 +105,11 @@ const handlers: HandlerMap = {
   getGitInfo: (folderPath) => getGitInfo(folderPath),
   getFileGitHistory: (folderPath, filePath) =>
     getFileGitHistory(folderPath, filePath),
-  getFileGitDiff: (folderPath, filePath, hash) =>
-    getFileGitDiff(folderPath, filePath, hash),
+  getFileAtRevision: (folderPath, filePath, rev) =>
+    getFileAtRevision(folderPath, filePath, rev),
+  getCommitFiles: (folderPath, hash) => getCommitFiles(folderPath, hash),
+  getCommitLog: (folderPath, skip, maxCount) =>
+    getCommitLog(folderPath, skip, maxCount),
   exportImage: (props) => exportImageFile(props),
   validatePluginFile: (props) => validatePluginFile(props.filePath, props.content),
   reloadPlugin: async (props) => {
@@ -105,9 +124,28 @@ const handlers: HandlerMap = {
   },
 };
 
+const senderHandlers: {
+  [K in SenderMethod]: (
+    sender: WebContents,
+    ...args: Parameters<ProjectIpcContract[K]>
+  ) => ReturnType<ProjectIpcContract[K]>;
+} = {
+  watchGitRepo: (sender, folderPath) => watchGitRepo(sender, folderPath),
+  unwatchGitRepo: async (sender) => unwatchGitRepo(sender),
+};
+
 export default function setupIPCMain() {
-  (Object.keys(handlers) as (keyof ProjectIpcContract)[]).forEach((method) => {
+  (Object.keys(handlers) as (keyof typeof handlers)[]).forEach((method) => {
     const handler = handlers[method] as (...args: unknown[]) => unknown;
     ipcMain.handle(METHOD_CHANNELS[method], (_event, ...args) => handler(...args));
+  });
+  (Object.keys(senderHandlers) as SenderMethod[]).forEach((method) => {
+    const handler = senderHandlers[method] as (
+      sender: WebContents,
+      ...args: unknown[]
+    ) => unknown;
+    ipcMain.handle(METHOD_CHANNELS[method], (event, ...args) =>
+      handler(event.sender, ...args)
+    );
   });
 }

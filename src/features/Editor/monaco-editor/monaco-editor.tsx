@@ -11,6 +11,7 @@ import { store } from "@/app/store";
 import { registerMonacoShortcuts } from "@/lib/shortcuts/monaco-keybindings";
 import { selectEditorFontSize } from "@/API/GUI-api/editor-font-size.slice";
 import { MonacoViewStateManager } from "../monaco-view-state.core";
+import { languageForFile } from "../monaco-language.core";
 import { registerDbmlLanguage } from "@/lib/dbml/monaco-dbml-language";
 
 registerDbmlLanguage();
@@ -66,41 +67,6 @@ function MonacoEditor(props: MonacoEditorProps) {
     editorIdx: props.editorIdx,
   });
 
-  // Helper function to get file language based on extension
-  const getLanguageFromFilename = useCallback((filename: string): string => {
-    const extension = filename.split(".").pop()?.toLowerCase();
-    switch (extension) {
-      case "yaml":
-      case "yml":
-        return "yaml";
-      case "json":
-        return "json";
-      case "js":
-      case "jsx":
-        return "javascript";
-      case "ts":
-      case "tsx":
-        return "typescript";
-      case "py":
-        return "python";
-      case "css":
-        return "css";
-      case "html":
-        return "html";
-      case "xml":
-      case "drawio":
-        return "xml";
-      case "md":
-        return "markdown";
-      case "sql":
-        return "sql";
-      case "dbml":
-        return "dbml";
-      default:
-        return "yaml"; // Default to YAML for your use case
-    }
-  }, []);
-
   // Get or create model for a file
   const getOrCreateModel = useCallback(
     (fileId: string, content: string): monaco.editor.ITextModel => {
@@ -114,7 +80,7 @@ function MonacoEditor(props: MonacoEditorProps) {
 
         // Create new model
         const uri = monaco.Uri.file(fileId);
-        const language = getLanguageFromFilename(fileId);
+        const language = languageForFile(fileId);
         model = monaco.editor.createModel(content, language, uri);
         modelsRef.current.set(fileId, model);
       } else {
@@ -126,7 +92,7 @@ function MonacoEditor(props: MonacoEditorProps) {
 
       return model;
     },
-    [getLanguageFromFilename]
+    []
   );
 
   // Initialize Monaco Editor

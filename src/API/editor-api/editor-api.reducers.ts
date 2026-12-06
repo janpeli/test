@@ -340,6 +340,29 @@ const reducers = {
       }
     }
   },
+  // Sets the HISTORY pane's selected entry (undefined = back to the default).
+  // `show` also makes the HISTORY view active (never toggles it off when
+  // already shown).
+  setFileHistorySelection: (
+    state: EditorApiState,
+    action: PayloadAction<{
+      fileId: string;
+      selection: "WORKTREE" | string | undefined;
+      show?: boolean;
+    }>
+  ) => {
+    const { fileId, selection, show } = action.payload;
+    for (const editor of state.editors) {
+      const file = editor.editedFiles.find((f) => f.id === fileId);
+      if (file) {
+        file.historySelection = selection;
+        if (show && !file.activeViews.includes("HISTORY")) {
+          file.activeViews.push("HISTORY");
+        }
+        break;
+      }
+    }
+  },
   setFileContent: (
     state: EditorApiState,
     action: PayloadAction<{ fileId: string; content: string; fromSource?: boolean }>

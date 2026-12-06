@@ -11,7 +11,7 @@ import {
   selectGitError,
 } from "@/API/git-api/git-api.selectors";
 import { refreshGitInfo } from "@/API/git-api/git-api";
-import { openFileById } from "@/API/editor-api/editor-api";
+import { openFileById, openFileHistory } from "@/API/editor-api/editor-api";
 import { addErrorMessage } from "@/API/GUI-api/status-panel-api";
 import {
   groupResultsByFolder,
@@ -33,10 +33,12 @@ import {
   FolderGit2,
   GitBranch,
   GitCommitHorizontal,
+  GitCompare,
   RefreshCcw,
   Server,
 } from "lucide-react";
 import { GitInfo, Plugin } from "electron/src/project";
+import { RepoCommits } from "./repo/repo-commits";
 import SidebarEmptyState from "./sidebar-empty-state";
 
 const STATUS_GROUPS: {
@@ -104,15 +106,38 @@ function ChangedFileRow({
       </div>
     );
   }
+  // Sibling buttons (not nested): the row opens the file, the hover action
+  // opens its history diff against the working tree.
   return (
-    <button
-      type="button"
-      title={id}
-      onClick={() => openChangedFile(id)}
-      className={rowClass + " rounded hover:bg-sidebar-accent text-left text-sm"}
-    >
-      {content}
-    </button>
+    <div className="group relative">
+      <button
+        type="button"
+        title={id}
+        onClick={() => openChangedFile(id)}
+        className={
+          rowClass +
+          " rounded hover:bg-sidebar-accent text-left text-sm group-hover:pr-7 group-focus-within:pr-7"
+        }
+      >
+        {content}
+      </button>
+      <button
+        type="button"
+        title="Show changes"
+        aria-label={`Show changes for ${id}`}
+        onClick={() =>
+          openFileHistory(id, "WORKTREE").catch((error) => {
+            addErrorMessage(
+              `Failed to show changes for ${id}: ${(error as Error).message}`,
+              "error"
+            );
+          })
+        }
+        className="absolute right-1 top-0.5 h-5 w-5 hidden items-center justify-center rounded text-faint hover:text-foreground hover:bg-sidebar-accent group-hover:flex focus:flex group-focus-within:flex"
+      >
+        <GitCompare className="h-3.5 w-3.5" />
+      </button>
+    </div>
   );
 }
 
@@ -246,6 +271,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 function RepoBody({ info }: { info: GitInfo }) {
+  const projectFolder = useAppSelector(selectProjectPath);
   const structure = useAppSelector(selectProjectStructure);
   const plugins = useAppSelector(selectProjectPlugins);
   // Icon-relevant fields per file id, resolved from the structure in one walk.
@@ -349,23 +375,12 @@ function RepoBody({ info }: { info: GitInfo }) {
           {info.commits.length === 0 ? (
             <div className="text-sm text-muted-foreground">No commits yet</div>
           ) : (
-            <ul className="space-y-1.5">
-              {info.commits.map((c) => (
-                <li key={c.hash} className="text-sm">
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {c.hash.slice(0, 7)}
-                    </span>
-                    <span className="truncate" title={c.message}>
-                      {c.message}
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {c.author_name} · {c.date}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <RepoCommits
+              projectFolder={projectFolder ?? ""}
+              commits={info.commits}
+              iconMeta={iconMeta}
+              plugins={plugins}
+            />
           )}
         </div>
 
@@ -406,8 +421,32 @@ function MainSidebarRepo() {
   const error = useAppSelector(selectGitError);
 
   // Refresh on mount and whenever the open project changes.
+  // Also owns the `.git` watcher (main process pushes `onGitChanged`) and a
+  // throttled refresh on window focus, since edits made by other tools do not
+  // touch `.git`.
   useEffect(() => {
     refreshGitInfo();
+    if (!projectFolder) return;
+
+    window.project.watchGitRepo(projectFolder).catch(() => undefined);
+    const unsubscribe = window.project.onGitChanged(() => {
+      refreshGitInfo();
+    });
+
+    let lastFocusRefresh = Date.now();
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusRefresh < 2000) return;
+      lastFocusRefresh = now;
+      refreshGitInfo();
+    };
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      unsubscribe();
+      window.project.unwatchGitRepo().catch(() => undefined);
+    };
   }, [projectFolder]);
 
   return (
