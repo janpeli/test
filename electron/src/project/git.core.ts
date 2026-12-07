@@ -261,3 +261,129 @@ export function isNoBlameBaseError(message: string): boolean {
     message
   );
 }
+
+// ---------------------------------------------------------------------------
+// Branches
+// ---------------------------------------------------------------------------
+
+/** A local branch as listed by `git for-each-ref refs/heads`. */
+export interface GitBranch {
+  name: string;
+  // True for the checked-out branch.
+  current: boolean;
+  // Upstream short name (e.g. "origin/main"), or null when none is set.
+  upstream: string | null;
+  // The upstream is configured but its remote-tracking ref no longer exists
+  // (deleted on the remote and pruned by a fetch).
+  upstreamGone: boolean;
+}
+
+/** `--format` for `git for-each-ref refs/heads` read by `parseBranchList`. */
+export const BRANCH_FORMAT =
+  "%(refname)%00%(HEAD)%00%(upstream:short)%00%(upstream:track)";
+
+/** Parses `git for-each-ref --format=BRANCH_FORMAT refs/heads` output. */
+export function parseBranchList(raw: string): GitBranch[] {
+  const out: GitBranch[] = [];
+  for (const line of raw.split("\n")) {
+    if (line.trim() === "") continue;
+    const [ref, head, upstream, track] = line.split("\0");
+    if (!ref || !ref.startsWith("refs/heads/")) continue;
+    out.push({
+      name: ref.slice("refs/heads/".length),
+      current: head === "*",
+      upstream: upstream ? upstream : null,
+      upstreamGone: !!upstream && /\bgone\b/.test(track ?? ""),
+    });
+  }
+  return out;
+}
+
+/** One `git status --porcelain` entry (simple-git's `status.files` shape). */
+export interface StatusFileEntry {
+  path: string;
+  /** Original path of a rename/copy (simple-git's `from`). */
+  from?: string;
+  index: string;
+  working_dir: string;
+}
+
+export interface StatusGroups {
+  staged: string[];
+  modified: string[];
+  deleted: string[];
+  not_added: string[];
+  conflicted: string[];
+  unstaged: string[];
+}
+
+// Unmerged XY pairs (git-status(1), "Short Format").
+const CONFLICT_PAIRS = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+const INDEX_CHANGES = new Set(["M", "T", "A", "D", "R", "C"]);
+
+/**
+ * Status groups from the raw porcelain entries. simple-git's own buckets miss
+ * entries it has no parser for: a staged rename (`R `) lands only in
+ * `renamed`, and `MD`/`AD` in no bucket at all — such files would vanish from
+ * the Repo panel and a staged rename could never be committed. Same
+ * semantics otherwise (plus intent-to-add ` A`, which simple-git also drops):
+ * `modified`/`deleted` list a file whose index *or*
+ * worktree side has that change; a rename/copy is listed under its new path.
+ */
+export function groupStatusFiles(files: readonly StatusFileEntry[]): StatusGroups {
+  const g: StatusGroups = {
+    staged: [],
+    modified: [],
+    deleted: [],
+    not_added: [],
+    conflicted: [],
+    unstaged: [],
+  };
+  for (const { path, index: x, working_dir: y } of files) {
+    if (x === "?" && y === "?") {
+      g.not_added.push(path);
+      continue;
+    }
+    if (x === "!") continue;
+    if (CONFLICT_PAIRS.has(x + y)) {
+      g.conflicted.push(path);
+      continue;
+    }
+    if (INDEX_CHANGES.has(x)) g.staged.push(path);
+    // y === "A": intent-to-add (`git add -N`, " A") — a new file whose
+    // content isn't staged yet. Listed as a modified, unstaged change so it is
+    // visible and can be staged ("Commit all" would commit it).
+    if (x === "M" || x === "T" || y === "M" || y === "T" || y === "A") g.modified.push(path);
+    if (x === "D" || y === "D") g.deleted.push(path);
+    if (y === "M" || y === "T" || y === "D" || y === "A") g.unstaged.push(path);
+  }
+  return g;
+}
+
+/**
+ * Staged renames inside the project: new project-relative path → old
+ * project-relative path. Unstaging a rename must restore both paths, or the
+ * old path's deletion stays staged. Renames whose old path lies outside the
+ * project are left out (the Repo panel cannot address that path).
+ */
+export function stagedRenameSources(
+  prefix: string,
+  files: readonly StatusFileEntry[]
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of files) {
+    if (f.index !== "R" || !f.from) continue;
+    const to = toProjectRelative(prefix, f.path);
+    const from = toProjectRelative(prefix, f.from);
+    if (to !== null && from !== null) out[to] = from;
+  }
+  return out;
+}
+
+/** Repo-root paths of conflicted entries outside the project folder. */
+export function conflictedOutsideProject(
+  prefix: string,
+  conflicted: readonly string[]
+): string[] {
+  return conflicted.filter((p) => toProjectRelative(prefix, p) === null);
+}

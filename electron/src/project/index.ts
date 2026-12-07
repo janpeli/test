@@ -31,7 +31,20 @@ import {
   getCommitFiles,
   getCommitLog,
   getFileBlame,
+  listBranches,
 } from "./git";
+import {
+  stageFiles,
+  unstageFiles,
+  discardFiles,
+  commit,
+  fetch as gitFetch,
+  pull,
+  push,
+  switchBranch,
+  createBranch,
+  abortMerge,
+} from "./git-write";
 import { validatePluginFile } from "./plugin-validator";
 import path from "node:path";
 import fs from "node:fs";
@@ -65,7 +78,14 @@ export type {
   GitCommitFile,
   GitCommitFileStatus,
   GitBlameLine,
+  GitBranch,
 } from "./git";
+export type {
+  GitWriteResult,
+  GitWriteErrorKind,
+  GitCommitOptions,
+  GitCreateBranchOptions,
+} from "./git-write";
 export type { ExportImageProps } from "./project";
 export type { ValidationResult, ReloadPluginProps, CreatePluginFileProps } from "./plugin-validator";
 
@@ -113,6 +133,18 @@ const handlers: HandlerMap = {
   getCommitLog: (folderPath, skip, maxCount) =>
     getCommitLog(folderPath, skip, maxCount),
   getFileBlame: (folderPath, filePath) => getFileBlame(folderPath, filePath),
+  gitListBranches: (folderPath) => listBranches(folderPath),
+  gitStageFiles: (folderPath, paths) => stageFiles(folderPath, paths),
+  gitUnstageFiles: (folderPath, paths) => unstageFiles(folderPath, paths),
+  gitDiscardFiles: (folderPath, paths) => discardFiles(folderPath, paths),
+  gitCommit: (folderPath, message, options) => commit(folderPath, message, options),
+  gitFetch: (folderPath) => gitFetch(folderPath),
+  gitPull: (folderPath) => pull(folderPath),
+  gitPush: (folderPath) => push(folderPath),
+  gitSwitchBranch: (folderPath, name) => switchBranch(folderPath, name),
+  gitCreateBranch: (folderPath, name, options) =>
+    createBranch(folderPath, name, options),
+  gitAbortMerge: (folderPath) => abortMerge(folderPath),
   exportImage: (props) => exportImageFile(props),
   validatePluginFile: (props) => validatePluginFile(props.filePath, props.content),
   reloadPlugin: async (props) => {

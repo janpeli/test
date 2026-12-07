@@ -2,19 +2,25 @@ import { simpleGit, type SimpleGit } from "simple-git";
 import { assertAbsoluteCleanPath } from "./utils";
 import { FileWriter } from "../file-writer";
 import {
+  BRANCH_FORMAT,
   LOG_FORMAT,
+  groupStatusFiles,
+  stagedRenameSources,
+  conflictedOutsideProject,
   assertValidRelativePath,
   assertValidRev,
   isMissingObjectError,
   isNoBlameBaseError,
   isUnbornBranchError,
   mapToProjectRelative,
+  parseBranchList,
   parseLog,
   parseBlamePorcelain,
   parseNameStatus,
   toFileHistory,
   uncommittedBlame,
   type GitBlameLine,
+  type GitBranch,
   type GitCommitFile,
 } from "./git.core";
 
@@ -22,6 +28,7 @@ export type {
   GitCommitFile,
   GitCommitFileStatus,
   GitBlameLine,
+  GitBranch,
 } from "./git.core";
 
 // Serializable shapes returned to the renderer over IPC. Deliberately decoupled
@@ -60,9 +67,31 @@ export interface GitInfo {
   // Untracked files (git's "not added").
   not_added: string[];
   conflicted: string[];
+  // Conflicted paths outside the project folder (repo-root relative). They
+  // block a commit (conflicts are checked repo-wide) but the Repo panel can't
+  // list them as files.
+  conflictedOutside: string[];
+  // Staged renames inside the project: new path → old path (both
+  // project-relative). Unstage must restore both.
+  stagedRenames: Record<string, string>;
+  // Tracked paths with unstaged working-tree changes (status "XM"/"XD"), i.e.
+  // the ones a discard (restore from the index) actually changes. A fully
+  // staged change ("M ", "D ") is not listed.
+  unstaged: string[];
+  // HEAD resolves to a commit (false on an unborn branch). Repo-wide, unlike
+  // `commits`, which is scoped to the project folder.
+  hasCommits: boolean;
   // Most recent commit first.
   commits: GitCommit[];
   remotes: GitRemote[];
+  // Local branch names (sorted as git lists them).
+  localBranches: string[];
+  // A merge is in progress (MERGE_HEAD exists): conflicts may be pending,
+  // committing concludes the merge, `gitAbortMerge` aborts it.
+  mergeInProgress: boolean;
+  // The current branch's upstream is configured but its remote-tracking ref
+  // is gone (deleted on the remote and pruned).
+  upstreamGone: boolean;
 }
 
 function emptyGitInfo(isRepo: boolean): GitInfo {
@@ -77,8 +106,15 @@ function emptyGitInfo(isRepo: boolean): GitInfo {
     deleted: [],
     not_added: [],
     conflicted: [],
+    conflictedOutside: [],
+    stagedRenames: {},
+    unstaged: [],
+    hasCommits: false,
     commits: [],
     remotes: [],
+    localBranches: [],
+    mergeInProgress: false,
+    upstreamGone: false,
   };
 }
 
@@ -152,32 +188,48 @@ export async function getGitInfo(folderPath: string): Promise<GitInfo> {
       return emptyGitInfo(false);
     }
 
-    const [status, commits, remotes, prefix] = await Promise.all([
-      git.status(),
-      // Unborn branch → zero commits (see readLog).
-      readLog(git, ["--max-count=20", "--", "."]),
-      git.getRemotes(true),
-      getPrefix(git),
-    ]);
+    const [status, commits, remotes, prefix, branches, mergeInProgress, hasCommits] =
+      await Promise.all([
+        git.status(),
+        // Unborn branch → zero commits (see readLog).
+        readLog(git, ["--max-count=20", "--", "."]),
+        git.getRemotes(true),
+        getPrefix(git),
+        readBranches(git),
+        readMergeInProgress(git),
+        readRefExists(git, "HEAD"),
+      ]);
 
     const rel = (paths: string[]) => mapToProjectRelative(prefix, paths);
+    // From the raw entries, not simple-git's buckets (which drop staged
+    // renames and MD/AD — see groupStatusFiles).
+    const groups = groupStatusFiles(status.files);
 
     return {
       isRepo: true,
-      branch: status.current ?? null,
+      // Detached HEAD: simple-git reports current "HEAD" (detached: true);
+      // the renderer's contract is branch === null.
+      branch: status.detached ? null : (status.current ?? null),
       tracking: status.tracking ?? null,
       ahead: status.ahead,
       behind: status.behind,
-      staged: rel(status.staged),
-      modified: rel(status.modified),
-      deleted: rel(status.deleted),
-      not_added: rel(status.not_added),
-      conflicted: rel(status.conflicted),
+      staged: rel(groups.staged),
+      modified: rel(groups.modified),
+      deleted: rel(groups.deleted),
+      not_added: rel(groups.not_added),
+      conflicted: rel(groups.conflicted),
+      conflictedOutside: conflictedOutsideProject(prefix, groups.conflicted),
+      stagedRenames: stagedRenameSources(prefix, status.files),
+      unstaged: rel(groups.unstaged),
+      hasCommits,
       commits: commits.map(toCommit),
       remotes: remotes.map((r) => ({
         name: r.name,
         url: r.refs.fetch || r.refs.push || "",
       })),
+      localBranches: branches.map((b) => b.name),
+      mergeInProgress,
+      upstreamGone: branches.some((b) => b.current && b.upstreamGone),
     };
   } catch (e) {
     // A real failure: git is unavailable, or the folder is a repo whose read
@@ -185,6 +237,52 @@ export async function getGitInfo(folderPath: string): Promise<GitInfo> {
     // case already returned above, so don't disguise this as "not a
     // repository" — propagate so the renderer surfaces the actual error.
     console.error("getGitInfo failed for", folderPath, e);
+    throw e;
+  }
+}
+
+/** Local branches (empty on a fresh repo with no commits). */
+async function readBranches(git: SimpleGit): Promise<GitBranch[]> {
+  const raw = await git.raw([
+    "for-each-ref",
+    `--format=${BRANCH_FORMAT}`,
+    "refs/heads",
+  ]);
+  return parseBranchList(raw);
+}
+
+/**
+ * True while a merge is in progress. `rev-parse -q --verify` exits 1 with no
+ * output when MERGE_HEAD is absent (simple-git then resolves with ""; a
+ * rejection is treated the same way).
+ */
+async function readMergeInProgress(git: SimpleGit): Promise<boolean> {
+  return readRefExists(git, "MERGE_HEAD");
+}
+
+/** True when `ref` resolves (same `rev-parse -q --verify` semantics as above). */
+async function readRefExists(git: SimpleGit, ref: string): Promise<boolean> {
+  try {
+    const out = await git.raw(["rev-parse", "-q", "--verify", ref]);
+    return out.trim() !== "";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lists local branches with their upstream and whether it is gone. `[]` for a
+ * non-repo folder or a repo with no commits. Read-only; a genuine git failure
+ * is re-thrown.
+ */
+export async function listBranches(folderPath: string): Promise<GitBranch[]> {
+  assertAbsoluteCleanPath(folderPath);
+  try {
+    const git = openGit(folderPath);
+    if (!(await git.checkIsRepo())) return [];
+    return await readBranches(git);
+  } catch (e) {
+    console.error("listBranches failed for", folderPath, e);
     throw e;
   }
 }

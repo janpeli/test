@@ -19,7 +19,11 @@ import {
   markFormEdited,
   markFileSaved,
   setFileHistorySelection,
+  setFileActiveViews,
+  setFormStale,
 } from "./editor-api.slice";
+import { hasConflictMarkers, isConflictedFile } from "./conflict-markers.core";
+import { viewsForConflictedFile } from "./reload-open-files.core";
 import { store } from "@/app/store";
 import { clearCanvasView } from "@/lib/canvas/canvas-view-store";
 import { isCanvasFile } from "@/lib/canvas/is-canvas-file.core";
@@ -141,14 +145,29 @@ export const createEditedFile = (
           : isObject
             ? objectModes
             : ["SOURCE"];
+  // drawio files open on the diagram alone — the raw XML pane is opt-in.
+  const defaultViews: EditorModeType[] = isObject
+    ? ["FORM"]
+    : isDrawio
+      ? ["DRAWIO"]
+      : modes;
+  // A file with git conflict markers opens on SOURCE: the form (and most
+  // previews) cannot represent it until the conflict is resolved.
+  const conflictViews = isConflictedFile(
+    content,
+    modes,
+    id,
+    store.getState().gitAPI.info?.conflicted,
+  )
+    ? (viewsForConflictedFile(defaultViews, modes) as EditorModeType[] | null)
+    : null;
   return {
     id,
     name,
     content,
     plugin_uuid,
     sufix,
-    // drawio files open on the diagram alone — the raw XML pane is opt-in.
-    activeViews: isObject ? ["FORM"] : isDrawio ? ["DRAWIO"] : modes,
+    activeViews: conflictViews ?? defaultViews,
     modes,
   };
 };
@@ -352,6 +371,16 @@ const getEditedFileById = (id: string): EditedFile | undefined => {
 };
 
 /**
+ * The live form data of a file, or undefined when it has none or the form is
+ * stale (`formStale`: the content no longer parses into it, e.g. a pull
+ * brought in conflict markers) — readers must then not use the pre-reload data.
+ */
+export const getLiveFormData = (id: string): IdefValues | undefined => {
+  if (getEditedFileById(id)?.formStale) return undefined;
+  return store.getState().editorForms[id];
+};
+
+/**
  * Parses content into the form store and bumps form-sync so an open
  * react-hook-form resets. Returns false (form untouched) on invalid YAML —
  * expected mid-typing; live-sync ignores it, the save path warns instead.
@@ -361,6 +390,8 @@ const applyContentToForm = (id: string, content: string): boolean => {
     const parsed = yaml.parse(content);
     store.dispatch(updateFormData({ [id]: (parsed ?? {}) as IdefValues }));
     store.dispatch(bumpFormSync(id));
+    if (getEditedFileById(id)?.formStale)
+      store.dispatch(setFormStale({ fileId: id, stale: false }));
     return true;
   } catch {
     return false;
@@ -433,7 +464,9 @@ const syncSourceFromForm = (id: string) => {
  * sent as `expectedMtimeMs`. If the file changed on disk since it was opened or
  * last saved, the main process refuses the write and returns a conflict; we then
  * prompt the user (Overwrite / Cancel) rather than silently clobbering. New
- * files (`isNew`) have no on-disk baseline, so the check is skipped for them.
+ * files (`isNew`) have no on-disk baseline; for them the check is instead that
+ * nothing exists at the path yet (`expectAbsent` — a pull or another tool may
+ * have created the file meanwhile).
  *
  * @param {string} id - The ID of the file to save.
  * @param {boolean} force - Skip the external-change check (user chose Overwrite).
@@ -445,7 +478,10 @@ const writeEditedFile = async (id: string, force: boolean) => {
 
   const formExists = id in store.getState().editorForms;
   const file = getEditedFileById(id);
-  const useSourceContent = !formExists || !!file?.contentDirty;
+  // A stale form (content didn't parse into it) must never be serialized over
+  // the content.
+  const useSourceContent =
+    !formExists || !!file?.contentDirty || !!file?.formStale;
 
   const formData = store.getState().editorForms[id];
   const content = useSourceContent
@@ -456,12 +492,14 @@ const writeEditedFile = async (id: string, force: boolean) => {
   if (isPluginFile && !(await validateAndReportPluginFile(id, content))) return false;
 
   const expectedMtimeMs = force || file?.isNew ? undefined : file?.mtimeMs;
+  const expectAbsent = !force && !!file?.isNew;
 
   const result = await window.project.saveFileContent({
     filePath: id,
     folderPath: projectFolder,
     content,
     expectedMtimeMs,
+    expectAbsent,
   });
 
   if (!result.ok) {
@@ -474,6 +512,7 @@ const writeEditedFile = async (id: string, force: boolean) => {
   store.dispatch(setFileContent({ fileId: id, content }));
   // Keep the form representation in step with content written from SOURCE.
   if (useSourceContent && formExists && !applyContentToForm(id, content)) {
+    markFormStale(id);
     addErrorMessage(
       `Saved [${id}] but its content is not valid YAML, so the form view was not updated.`,
       "warning"
@@ -500,6 +539,96 @@ export const saveEditedFile = (id: string) => writeEditedFile(id, false);
  * the conflict modal's "Overwrite" action after the user confirms.
  */
 export const overwriteEditedFile = (id: string) => writeEditedFile(id, true);
+
+/**
+ * Replaces an open, non-dirty file's content with what was just read from disk
+ * (pull, branch switch, discard, external change — see reload-open-files.ts).
+ *
+ * - Content is applied with `setFileContent` *without* `fromSource`, so Monaco
+ *   applies it as an external edit (bracketed `pushEditOperations`): its native
+ *   undo stack survives and Ctrl+Z steps back to the pre-reload text.
+ * - `markFileSaved` then clears the dirty flags and moves the save baseline
+ *   (`mtimeMs`) to the disk copy.
+ * - When the file has a form, the new content is parsed into `editorForms` and
+ *   `formSync` is bumped (remount); the pre-reload form is pushed onto the FORM
+ *   undo stack so FORM undo mirrors Monaco's. Content that does not parse
+ *   (conflict markers, broken YAML) marks the form stale (`formStale`): the FORM
+ *   pane shows a notice instead of the old form, save uses the content, and the
+ *   FORM undo stack is cleared. Cleared once the content parses again.
+ * - A file with conflict markers is switched to SOURCE.
+ */
+export const applyDiskContentToOpenFile = (
+  id: string,
+  content: string,
+  mtimeMs: number
+) => {
+  cancelFormSyncFromContent(id);
+  // A stale form no longer matched the content before this reload: it must
+  // not become a FORM undo step (undo would write it over the reloaded text).
+  const wasStale = getEditedFileById(id)?.formStale === true;
+  store.dispatch(setFileContent({ fileId: id, content }));
+  store.dispatch(markFileSaved({ fileId: id, mtimeMs }));
+  const prevForm = store.getState().editorForms[id];
+  if (prevForm !== undefined) {
+    if (applyContentToForm(id, content)) {
+      if (!wasStale)
+        store.dispatch(recordFormHistory({ fileId: id, snapshot: prevForm }));
+    } else {
+      // The old form no longer matches the content: hide it (FORM shows a
+      // conflict / invalid-YAML notice) so a form edit or save can't write
+      // the pre-reload data back over the reloaded text.
+      markFormStale(id);
+      if (!hasConflictMarkers(content)) {
+        const file = getEditedFileById(id);
+        addErrorMessage(
+          `Reloaded "${file?.name ?? id}" from disk but its content is not valid YAML; fix it in SOURCE to use the form again.`,
+          "warning"
+        );
+      }
+    }
+  }
+  showSourceIfConflicted(id);
+};
+
+/**
+ * Flags the form as stale (content doesn't parse into it) and drops its undo
+ * stack, so a FORM undo can't overwrite the content with an old form snapshot.
+ * Monaco's own undo still steps back through the text.
+ */
+const markFormStale = (id: string) => {
+  store.dispatch(setFormStale({ fileId: id, stale: true }));
+  store.dispatch(clearFormHistory(id));
+};
+
+/** Refreshes only the save baseline of an open file (content unchanged on disk). */
+export const setOpenFileMtime = (id: string, mtimeMs: number) => {
+  const file = getEditedFileById(id);
+  if (!file || file.isDirty) return;
+  store.dispatch(markFileSaved({ fileId: id, mtimeMs }));
+};
+
+/**
+ * Switches an open file to SOURCE (hiding FORM) when its content contains git
+ * conflict markers. No-op otherwise.
+ */
+export const showSourceIfConflicted = (id: string) => {
+  const file = getEditedFileById(id);
+  if (
+    !file ||
+    !isConflictedFile(
+      file.content,
+      file.modes,
+      id,
+      store.getState().gitAPI.info?.conflicted,
+    )
+  )
+    return;
+  const views = viewsForConflictedFile(file.activeViews, file.modes);
+  if (views)
+    store.dispatch(
+      setFileActiveViews({ fileId: id, views: views as EditorModeType[] })
+    );
+};
 
 /**
  * Opens a file in another editor view by its ID.

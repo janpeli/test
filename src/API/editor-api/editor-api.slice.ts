@@ -67,6 +67,11 @@ export interface EditedFile {
   // commit hash. Undefined until the pane picks its default (worktree when the
   // file has changes, else the newest commit). Set by openFileHistory().
   historySelection?: "WORKTREE" | string;
+  // True when `editorForms[id]` no longer reflects the content and the content
+  // doesn't parse (set when a reload from disk or a SOURCE save brings in
+  // invalid YAML). The FORM pane shows a notice instead of the stale form, and
+  // save uses the content. Cleared once the content parses into the form again.
+  formStale?: boolean;
 }
 
 export interface Reorder {
@@ -102,6 +107,7 @@ export const {
   addEditedFileInOtherView,
   toggleFileActiveView,
   switchFileActiveView,
+  setFileActiveViews,
   updateFileScrollPositionForMode,
   setFilePaneSizes,
   setFileContent,
@@ -111,6 +117,7 @@ export const {
   markFormEdited,
   markFileSaved,
   setFileHistorySelection,
+  setFormStale,
 } = editorAPISlice.actions;
 
 export default editorAPISlice.reducer;

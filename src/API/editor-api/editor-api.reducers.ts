@@ -288,6 +288,26 @@ const reducers = {
       }
     }
   },
+  // Replaces a file's active views wholesale (e.g. conflicted files forced to
+  // SOURCE). Views the file has no mode for are dropped; an empty result is
+  // ignored — there must always be a view on screen.
+  setFileActiveViews: (
+    state: EditorApiState,
+    action: PayloadAction<{ fileId: string; views: EditorModeType[] }>
+  ) => {
+    const { fileId, views } = action.payload;
+    for (const editor of state.editors) {
+      const file = editor.editedFiles.find((f) => f.id === fileId);
+      if (file) {
+        // HISTORY is toggled per file and never part of `modes`.
+        const next = views.filter(
+          (v) => v === "HISTORY" || !file.modes || file.modes.includes(v)
+        );
+        if (next.length > 0) file.activeViews = next;
+        break;
+      }
+    }
+  },
   // Narrow-editor view switch (see `switchToView`): makes `view` the displayed
   // view — brought to the front if open, otherwise replacing the displayed one.
   switchFileActiveView: (
@@ -424,6 +444,20 @@ const reducers = {
       if (file) {
         file.isDirty = true;
         file.contentDirty = false;
+        break;
+      }
+    }
+  },
+  setFormStale: (
+    state: EditorApiState,
+    action: PayloadAction<{ fileId: string; stale: boolean }>
+  ) => {
+    const { fileId, stale } = action.payload;
+    for (const editor of state.editors) {
+      const file = editor.editedFiles.find((f) => f.id === fileId);
+      if (file) {
+        if (stale) file.formStale = true;
+        else delete file.formStale;
         break;
       }
     }

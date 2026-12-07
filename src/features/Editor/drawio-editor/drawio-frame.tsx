@@ -4,6 +4,8 @@ import { setFileContent } from "@/API/editor-api/editor-api.slice";
 import { saveEditedFile } from "@/API/editor-api/editor-api";
 import { selectFileContent } from "@/API/editor-api/editor-api.selectors";
 import { useAppSelectorWithParams } from "@/hooks/hooks";
+import { hasConflictMarkers } from "@/API/editor-api/conflict-markers.core";
+import { addErrorMessage } from "@/API/GUI-api/status-panel-api";
 import {
   DRAWIO_EMPTY_DIAGRAM,
   buildDrawioUrl,
@@ -45,6 +47,7 @@ function DrawioFrame({ editorIdx, fileId, visible, dark }: DrawioFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const guardRef = useRef(createEchoGuard());
   const readyRef = useRef(false);
+  const conflictWarnedRef = useRef(false);
   const contentRef = useRef(content);
   contentRef.current = content;
   const debounceRef = useRef<number | undefined>(undefined);
@@ -85,6 +88,21 @@ function DrawioFrame({ editorIdx, fileId, visible, dark }: DrawioFrameProps) {
         }
         case "autosave":
         case "save": {
+          // While the file holds git conflict markers the iframe shows a
+          // pre-conflict diagram (marker text isn't valid XML, so it was never
+          // pushed in); accepting its XML would silently drop one side of
+          // the conflict. Resolve in SOURCE first.
+          if (hasConflictMarkers(contentRef.current)) {
+            if (!conflictWarnedRef.current) {
+              conflictWarnedRef.current = true;
+              addErrorMessage(
+                "This diagram has merge conflicts — resolve them in SOURCE. Diagram edits are not applied until then.",
+                "warning"
+              );
+            }
+            break;
+          }
+          conflictWarnedRef.current = false;
           if (typeof msg.xml === "string" && guard.shouldWriteToStore(msg.xml)) {
             guard.noteReceive(msg.xml);
             // No `fromSource`: Monaco applies it as an external edit (bracketed

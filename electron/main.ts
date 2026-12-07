@@ -7,6 +7,7 @@ import installExtension, {
   REACT_DEVELOPER_TOOLS,
 } from "electron-devtools-installer";
 import setupIPCMain from "./src/project";
+import { killAllGitWrites } from "./src/project/git-write";
 import { getDataPath } from "./src/project/plugin-definitions";
 import {
   getDrawioMimeType,
@@ -94,6 +95,9 @@ function createWindow() {
     saveWindowState(win!);
   });
 
+  // No UI left to report a running pull/push/commit: stop it.
+  win.on("closed", killAllGitWrites);
+
   if (VITE_DEV_SERVER_URL) {
     win.loadURL(VITE_DEV_SERVER_URL);
     console.log("Loading URL: ", VITE_DEV_SERVER_URL);
@@ -112,6 +116,8 @@ app.on("window-all-closed", () => {
     win = null;
   }
 });
+
+app.on("will-quit", killAllGitWrites);
 
 app.on("activate", () => {
   // On OS X it's common to re-create a window in the app when the

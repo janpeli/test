@@ -243,7 +243,9 @@ export const selectOpenFileData: ParameterizedSelector<
   );
   const file = editor?.editedFiles.find((f) => f.id === editor.openFileId);
   if (!file) return EMPTY_DATA;
-  const formData = state.editorForms[file.id];
+  // A stale form (`formStale`) holds pre-reload data the content no longer
+  // parses into: fall through to the content (unparseable → empty data).
+  const formData = file.formStale ? undefined : state.editorForms[file.id];
   if (formData) return formData;
   if (parsedContentCache?.content === file.content) {
     return parsedContentCache.parsed;

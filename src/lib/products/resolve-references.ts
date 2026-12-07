@@ -1,5 +1,7 @@
-import { store } from "@/app/store";
-import { getFileContentById } from "@/API/editor-api/editor-api";
+import {
+  getFileContentById,
+  getLiveFormData,
+} from "@/API/editor-api/editor-api";
 import yaml from "yaml";
 import { resolveReferences } from "./resolve-references.core";
 
@@ -13,14 +15,15 @@ import { resolveReferences } from "./resolve-references.core";
 
 /**
  * Loads an object's data by file id, preferring live form data (so the product
- * view tracks unsaved edits) and falling back to the persisted YAML on disk.
+ * view tracks unsaved edits, unless the form is stale) and falling back to the persisted YAML on disk.
  * Returns an empty object when the file is missing or unparseable.
  */
 export async function loadObjectData(
   id: string
 ): Promise<Record<string, unknown>> {
-  const forms = store.getState().editorForms;
-  if (forms[id]) return forms[id] as Record<string, unknown>;
+  // Skips a stale form (content no longer parses into it).
+  const form = getLiveFormData(id);
+  if (form) return form as Record<string, unknown>;
   try {
     const content = await getFileContentById(id);
     return (yaml.parse(content ?? "") as Record<string, unknown>) ?? {};

@@ -1,6 +1,6 @@
 # Git Improvements — Implementation Plan
 
-Status: **Phase 1 done** (`e301d74`). **Phase 2 done.** Phase 3 is backlog.
+Status: **Phase 1 done** (`e301d74`). **Phase 2 done** (`b86529c`). **Phase 3 implemented (uncommitted).**
 Scope of this document: the file **History** view (`src/features/Editor/git-history/`) and
 the **Repo** sidebar panel (`src/features/MainSidebar/main-sidebar-repo.tsx`).
 
@@ -263,9 +263,111 @@ no commits, Tailwind 3.3.6). GUI verification by the orchestrator after Batch 2.
    remounts via `formSync`, Monaco keeps its undo stack and the user can undo / save /
    discard). No repo writes. Confirm first if the editor has unsaved changes.
 
-## 4. Phase 3 — write operations (backlog, needs an explicit decision)
+## 4. Phase 3 — write operations
 
-Separate `git-write.ts` + channels; the reader stays read-only.
-Stage/unstage/discard (confirm) → commit box (save dirty editors first) →
-fetch/pull/push (system credential helper / SSH agent, errors to status panel) →
-branch switch/create (refuse with dirty editors) → conflict handling (SOURCE only).
+Status: **implemented + GUI-verified (2026-12-06), uncommitted.** Phase 2 landed in `b86529c`.
+
+The read-only reader (`git.ts`) stays read-only. All repository mutations live in a separate
+`electron/src/project/git-write.ts` with their own IPC channels.
+
+### Execution order
+
+```
+Batch 1 (serial)   ── Task I  git-write layer + GitInfo additions + Repo panel split  [opus]
+                          │ defines the write IPC surface and the section files J/K own
+Batch 2 (parallel) ──┬─ Task J  Staging UI + commit box (+ conflict "mark resolved")   [sonnet]
+                     └─ Task K  Sync, branches, merge state, open-editor reload        [opus]
+```
+
+**Why:** I defines every IPC method and splits `main-sidebar-repo.tsx` into section
+components so J and K edit disjoint files.
+
+**Ownership in Batch 2:**
+- **J:** `src/features/MainSidebar/repo/changes-section.tsx` (+ new files it needs under
+  `repo/`, prefixed `changes-`/`commit-`), `src/API/git-api/git-write-api.ts` functions for
+  stage/unstage/discard/commit (J creates the file; K adds its functions in a separate
+  file `git-sync-api.ts`).
+- **K:** `src/features/MainSidebar/repo/branch-section.tsx` (+ `repo/branch-*`/`sync-*`),
+  `src/API/git-api/git-sync-api.ts`, `src/API/editor-api/**` (reload of open files),
+  `src/features/Editor/editor-form/**` + `content-editor-menubar.tsx` (conflict guard).
+- `main-sidebar-repo.tsx` after Task I is a thin shell — neither J nor K edits it unless
+  strictly needed (report instead). CLAUDE.md: J edits only a "Staging & commit" bullet,
+  K only a "Sync & branches" bullet, both inside "Git Info".
+
+### Safety rules (all tasks)
+- **Never run a mutating git command in this repository** (`/home/jan/Projects/ModelingTool/test`)
+  or in `test_project/`. All real-git testing happens in throwaway repos under
+  `/home/jan/.claude/jobs/e4feb226/tmp/` (bare repos as remotes for push/pull).
+- Git runs **non-interactively**: `GIT_TERMINAL_PROMPT=0`, `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`
+  (unless the user's env already sets one), no editor (`-m` / `--no-edit`), a timeout on
+  network ops. Credentials come from the user's credential helper / SSH agent only; the app
+  never asks for or stores passwords.
+- Destructive operations (discard, branch switch with changes) are confirmed in the UI and
+  refused in main when preconditions fail; main never uses `--force`, `reset --hard`,
+  `clean`, or `push --force`.
+- Every write op ends with a `refreshGitInfo()` (the watcher would also catch it).
+
+### Task I — git-write layer  *(Batch 1, opus)*
+
+1. `git-write.ts` (+ pure `git-write.core.ts` with tests for arg building, error
+   classification and validation). Methods (project-relative paths, validated like Phase 1):
+   `stageFiles(folder, paths[])`, `unstageFiles(folder, paths[])` (works on unborn branch:
+   `git rm --cached` fallback), `discardFiles(folder, paths[])` (tracked → restore from
+   index/HEAD; untracked → delete file — the only file deletion, guarded to paths reported
+   untracked by `git status`), `commit(folder, message, { all?: boolean })` (refuses empty
+   message / nothing to commit), `fetch(folder)`, `pull(folder)` (`--ff` merge, never rebase
+   implicitly; reports conflicts), `push(folder)` (sets upstream on first push of a branch
+   with exactly one remote; refuses if behind), `listBranches(folder)`,
+   `switchBranch(folder, name)` (refuses when the working tree has changes that would be
+   overwritten — let git decide, surface its message), `createBranch(folder, name, { switch })`
+   (validate with `git check-ref-format --branch`), `abortMerge(folder)`.
+2. Result shape `GitWriteResult = { ok: true; summary?: string } | { ok: false; kind:
+   "auth" | "conflict" | "rejected" | "nothing" | "dirty" | "network" | "invalid" | "error";
+   message: string }` — expected failures are results, not throws; only programmer errors
+   throw. Classifier is pure + tested against real git messages.
+3. `GitInfo` gains `localBranches: string[]`, `mergeInProgress: boolean`, `upstreamGone`
+   if cheap. Update `git.ts` reader + types.
+4. IPC contract entries for all methods. Network ops get a timeout (e.g. 60 s) and run with the
+   non-interactive env.
+5. Split `src/features/MainSidebar/main-sidebar-repo.tsx` into `repo/branch-section.tsx`
+   (branch line, ahead/behind, tracking, remotes), `repo/changes-section.tsx` (changes list)
+   and the existing `repo/repo-commits.tsx`, leaving the panel file a thin shell. **No
+   behaviour change** in the split.
+6. Test every method against throwaway repos (incl. a bare remote, a conflicting pull,
+   unborn branch, untracked discard, branch switch blocked by local changes).
+
+### Task J — Staging and commit UI  *(Batch 2, sonnet)*
+
+1. Row actions (hover, like "Show changes"): Stage (`+`) on modified/untracked/deleted,
+   Unstage (`−`) on staged, Discard (`↺`) on modified/deleted/untracked — Discard always
+   confirms (AlertDialog listing the file(s); untracked = "will be deleted"). Group header
+   actions: Stage all / Unstage all / Discard all (confirm). Conflicted rows: "Mark resolved"
+   (= stage) — disabled while the file still contains conflict markers (check the live
+   editor content if open, else read the file).
+2. Commit box at the top of Changes: message textarea (Ctrl/Cmd+Enter commits), button
+   "Commit" (staged only) or "Commit all" when nothing is staged (`all: true`, tracked files
+   only — say so in the tooltip). Before committing, if any open editor is dirty, ask:
+   "Save all and commit / Commit without saving / Cancel" (save via `saveEditedFile`).
+   Disabled with empty message or no changes; shows the error result inline; clears on success.
+3. Pure helpers (button enablement, group actions → paths) in a `*.core.ts` + tests.
+
+### Task K — Sync, branches, merge state, editor reload  *(Batch 2, opus)*
+
+1. Branch section: Fetch / Pull / Push buttons next to ahead/behind (spinner while running,
+   one op at a time, result → status panel; `auth`/`network` errors get a short hint about
+   credential helper / SSH agent). Push disabled when nothing ahead; Pull disabled when
+   nothing behind (after fetch).
+2. Branch switcher: dropdown of `localBranches` + "Create branch…" (name input, validated,
+   "switch to it" checkbox). Switching/pulling with dirty editors is refused with a prompt to
+   save first.
+3. **Open-editor reload:** after a successful pull / branch switch / discard (export a
+   function J calls) / external change, re-read every open file that is not dirty from disk
+   (content + mtime, FORM remount via `formSync`, Monaco keeps undo by applying as external
+   edit); files that no longer exist are closed with a status message; dirty files are left
+   alone and flagged. Pure decision helper + tests.
+4. Merge in progress (`mergeInProgress`): banner in the Repo panel with conflicted count and
+   "Abort merge" (confirm). Files containing conflict markers: FORM pane shows "This file
+   has merge conflicts — resolve them in SOURCE" instead of the form (guard before YAML
+   parse); the editor opens SOURCE for such files.
+
+GUI verification by the orchestrator after Batch 2, against a throwaway repo with a bare remote.

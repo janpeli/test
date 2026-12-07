@@ -34,6 +34,10 @@ import { IdefValues } from "@/features/Editor/utilities";
 import { removeEditedFile } from "../editor-api/editor-api.slice";
 import { refreshGitInfo } from "../git-api/git-api";
 import {
+  clearDirtyFileMissingWarning,
+  warnDirtyFileMissing,
+} from "../editor-api/reload-open-files";
+import {
   CANVAS_SUFFIX_OPTIONS,
   CanvasSuffixKind,
   DEFAULT_CANVAS_SUFFIX_KIND,
@@ -1054,12 +1058,14 @@ function reconcileOpenFilesAfterRefresh(newProjectStructure: ProjectStructure) {
   for (const editor of editors) {
     for (const file of editor.editedFiles) {
       if (file.isNew) continue;
-      if (findProjectStructureById(newProjectStructure, file.id)) continue;
+      if (findProjectStructureById(newProjectStructure, file.id)) {
+        clearDirtyFileMissingWarning(file.id);
+        continue;
+      }
       if (file.isDirty) {
-        addErrorMessage(
-          `"${file.name}" was removed externally. Your unsaved changes are kept open — saving will recreate the file.`,
-          "warning"
-        );
+        // Deduplicated with the open-file reload, which usually runs just
+        // before this refresh (pull / switch / discard) and reports the same.
+        warnDirtyFileMissing(file.id, file.name);
       } else {
         closeFile(file.id);
       }

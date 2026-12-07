@@ -7,7 +7,7 @@ import {
 } from "./git-api.slice";
 import { addErrorMessage } from "../GUI-api/status-panel-api";
 
-let inFlight = false;
+let burst: Promise<void> | null = null;
 let pending = false;
 
 /**
@@ -17,23 +17,27 @@ let pending = false;
  * after app actions, and by the `.git` watcher / window focus.
  *
  * Coalesced: at most one read is in flight plus one pending re-run, so bursts
- * of calls cost <= 2 IPC round-trips. Callers' promises resolve when the burst
- * they joined has finished.
+ * of calls cost <= 2 IPC round-trips. Every caller's promise resolves when the
+ * burst it joined has finished — including the re-run its call requested — so
+ * `await refreshGitInfo()` guarantees the slice reflects a read started after
+ * the call.
  */
-export const refreshGitInfo = async (): Promise<void> => {
-  if (inFlight) {
+export const refreshGitInfo = (): Promise<void> => {
+  if (burst) {
     pending = true;
-    return;
+    return burst;
   }
-  inFlight = true;
-  try {
-    do {
-      pending = false;
-      await readGitInfoOnce();
-    } while (pending);
-  } finally {
-    inFlight = false;
-  }
+  burst = (async () => {
+    try {
+      do {
+        pending = false;
+        await readGitInfoOnce();
+      } while (pending);
+    } finally {
+      burst = null;
+    }
+  })();
+  return burst;
 };
 
 const readGitInfoOnce = async () => {

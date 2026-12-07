@@ -8,10 +8,14 @@ import {
   selectFileScrollPositions,
 } from "@/API/editor-api/editor-api.selectors";
 import { selectSchemaByFileId } from "@/API/project-api/project-api.selectors";
-import { updateFileScrollPos } from "@/API/editor-api/editor-api";
+import { switchFileView, toggleFileView, updateFileScrollPos } from "@/API/editor-api/editor-api";
+import { hasConflictMarkers } from "@/API/editor-api/conflict-markers.core";
+import { Button } from "@/components/ui/button";
+import { FileWarning, GitMerge } from "lucide-react";
 import { getFormSectionTabs } from "../utilities";
 import { cn } from "@/lib/utils";
-import React, { useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useContext, useEffect, useRef, useCallback, useMemo } from "react";
+import { EditorLayoutContext } from "../editor-layout";
 import { ScrollPosition } from "@/API/editor-api/editor-api.slice";
 
 type ContainerScrolPositions = {
@@ -21,6 +25,58 @@ type ContainerScrolPositions = {
 type EditorFormPanelsProps = {
   editorIdx: number;
 };
+
+/**
+ * Shown in place of the form while the file contains git conflict markers
+ * ("conflict"), or while its form is stale because the content (reloaded from
+ * disk / saved from SOURCE) is not valid YAML ("invalid").
+ */
+function FormBlockedNotice({
+  fileId,
+  sourceShown,
+  reason,
+}: {
+  fileId: string;
+  sourceShown: boolean;
+  reason: "conflict" | "invalid";
+}) {
+  const narrow = useContext(EditorLayoutContext).narrow;
+  const Icon = reason === "conflict" ? GitMerge : FileWarning;
+  return (
+    <div
+      role="alert"
+      data-form-conflict={reason === "conflict" ? "" : undefined}
+      data-form-stale={reason === "invalid" ? "" : undefined}
+      className="m-4 flex flex-col items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
+    >
+      <div className="flex items-center gap-1.5 font-medium">
+        <Icon className="h-4 w-4 shrink-0" />
+        {reason === "conflict"
+          ? "This file has merge conflicts — resolve them in SOURCE"
+          : "This file is not valid YAML — fix it in SOURCE"}
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {reason === "conflict" ? (
+          <>The form is shown again once no conflict markers (&lt;&lt;&lt;&lt;&lt;&lt;&lt; ======= &gt;&gt;&gt;&gt;&gt;&gt;&gt;) remain.</>
+        ) : (
+          <>The form is shown again once the content parses.</>
+        )}
+      </div>
+      {(narrow || !sourceShown) && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-6 px-2 text-xs"
+          onClick={() =>
+            narrow ? switchFileView(fileId, "SOURCE") : toggleFileView(fileId, "SOURCE")
+          }
+        >
+          Open SOURCE
+        </Button>
+      )}
+    </div>
+  );
+}
 
 const EditorFormPanels = React.memo(function EditorFormPanels(
   props: EditorFormPanelsProps
@@ -165,16 +221,30 @@ const EditorFormPanels = React.memo(function EditorFormPanels(
                   openFileID === file.id ? "flex flex-col" : "hidden"
                 )}
               >
-                <EditorFormErrorBoundary
-                  key={file.id}
-                  resetKey={formSyncVersions[file.id] ?? 0}
-                >
-                  <EditorForm
-                    key={`${file.id}:${formSyncVersions[file.id] ?? 0}`}
-                    editorIdx={props.editorIdx}
+                {/* Guard before the form (and its YAML parse) mounts: a
+                    conflicted file can't be represented as a form. Once the
+                    markers are resolved in SOURCE the form mounts again and
+                    reads the resolved content. */}
+                {hasConflictMarkers(file.content) || file.formStale ? (
+                  <FormBlockedNotice
                     fileId={file.id}
+                    sourceShown={file.activeViews.includes("SOURCE")}
+                    reason={
+                      hasConflictMarkers(file.content) ? "conflict" : "invalid"
+                    }
                   />
-                </EditorFormErrorBoundary>
+                ) : (
+                  <EditorFormErrorBoundary
+                    key={file.id}
+                    resetKey={formSyncVersions[file.id] ?? 0}
+                  >
+                    <EditorForm
+                      key={`${file.id}:${formSyncVersions[file.id] ?? 0}`}
+                      editorIdx={props.editorIdx}
+                      fileId={file.id}
+                    />
+                  </EditorFormErrorBoundary>
+                )}
               </div>
             )
         )}

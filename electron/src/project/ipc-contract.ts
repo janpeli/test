@@ -15,7 +15,18 @@
 import type { ExportImageProps } from "./project";
 import type { RenderProductProps, RenderProductResult } from "./products";
 import type { SearchProjectProps, SearchResult } from "./search";
-import type { GitInfo, GitCommit, GitCommitFile, GitBlameLine } from "./git";
+import type {
+  GitInfo,
+  GitCommit,
+  GitCommitFile,
+  GitBlameLine,
+  GitBranch,
+} from "./git";
+import type {
+  GitWriteResult,
+  GitCommitOptions,
+  GitCreateBranchOptions,
+} from "./git-write";
 import type {
   ValidationResult,
   ReloadPluginProps,
@@ -95,6 +106,9 @@ export type SaveFileProps = {
   // When > 0 the main process refuses to write if the on-disk mtime differs
   // (external change). Omit/0 for new files or a user-confirmed overwrite.
   expectedMtimeMs?: number;
+  // For a file created in the editor and never saved: refuse (conflict) if a
+  // file already exists at the path — e.g. a pull brought one in meanwhile.
+  expectAbsent?: boolean;
 };
 
 // Structured result because a write refusal is an expected outcome (the file
@@ -207,6 +221,31 @@ export type ProjectIpcContract = {
   // dirs for the calling window; changes arrive via `onGitChanged`.
   watchGitRepo: (folderPath: string) => Promise<void>;
   unwatchGitRepo: () => Promise<void>;
+  // Local branches with upstream info (read-only).
+  gitListBranches: (folderPath: string) => Promise<GitBranch[]>;
+  // Git write operations (./git-write.ts). Paths are project-relative file
+  // ids. Expected failures come back as `{ ok: false, kind, message }`; only
+  // programmer errors (bad folder/paths) reject. Each caller should
+  // `refreshGitInfo()` afterwards.
+  gitStageFiles: (folderPath: string, paths: string[]) => Promise<GitWriteResult>;
+  gitUnstageFiles: (folderPath: string, paths: string[]) => Promise<GitWriteResult>;
+  // Tracked → restored from the index; untracked → DELETED from disk.
+  gitDiscardFiles: (folderPath: string, paths: string[]) => Promise<GitWriteResult>;
+  gitCommit: (
+    folderPath: string,
+    message: string,
+    options?: GitCommitOptions
+  ) => Promise<GitWriteResult>;
+  gitFetch: (folderPath: string) => Promise<GitWriteResult>;
+  gitPull: (folderPath: string) => Promise<GitWriteResult>;
+  gitPush: (folderPath: string) => Promise<GitWriteResult>;
+  gitSwitchBranch: (folderPath: string, name: string) => Promise<GitWriteResult>;
+  gitCreateBranch: (
+    folderPath: string,
+    name: string,
+    options?: GitCreateBranchOptions
+  ) => Promise<GitWriteResult>;
+  gitAbortMerge: (folderPath: string) => Promise<GitWriteResult>;
   exportImage: (props: ExportImageProps) => Promise<string>;
   validatePluginFile: (props: {
     filePath: string;
@@ -247,6 +286,17 @@ export const METHOD_CHANNELS: Record<keyof ProjectIpcContract, string> = {
   getFileBlame: "get-file-blame",
   watchGitRepo: "watch-git-repo",
   unwatchGitRepo: "unwatch-git-repo",
+  gitListBranches: "git-list-branches",
+  gitStageFiles: "git-stage-files",
+  gitUnstageFiles: "git-unstage-files",
+  gitDiscardFiles: "git-discard-files",
+  gitCommit: "git-commit",
+  gitFetch: "git-fetch",
+  gitPull: "git-pull",
+  gitPush: "git-push",
+  gitSwitchBranch: "git-switch-branch",
+  gitCreateBranch: "git-create-branch",
+  gitAbortMerge: "git-abort-merge",
   exportImage: "export-image",
   validatePluginFile: "validate-plugin-file",
   reloadPlugin: "reload-plugin",

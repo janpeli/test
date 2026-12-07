@@ -85,9 +85,21 @@ function MonacoEditor(props: MonacoEditorProps) {
         model = monaco.editor.createModel(content, language, uri);
         modelsRef.current.set(fileId, model);
       } else {
-        // Update existing model content if different
+        // Update existing model content if different (it changed while the
+        // file was in the background, e.g. reloaded from disk after a pull).
+        // Applied as an undoable edit rather than setValue(), which would wipe
+        // the model's native undo stack. The model is not attached to the
+        // editor yet, so no change event reaches the store.
+        // Bracketed so it stays its own undo step instead of merging into
+        // the user's last typing group.
         if (model.getValue() !== content) {
-          model.setValue(content);
+          model.pushStackElement();
+          model.pushEditOperations(
+            null,
+            [{ range: model.getFullModelRange(), text: content }],
+            () => null
+          );
+          model.pushStackElement();
         }
       }
 
@@ -222,13 +234,18 @@ function MonacoEditor(props: MonacoEditorProps) {
         // as a full-range edit, not setValue() — setValue() clears the native
         // undo stack, losing the user's Ctrl+Z history. pushEditOperations keeps
         // it undoable; bracket it so the change event isn't re-dispatched as a
-        // user (source) edit.
+        // user (source) edit. The stack elements around it make it its own
+        // undo step instead of merging into the user's open typing group
+        // (one Ctrl+Z must undo exactly the external change, e.g. a reload
+        // from disk after pull/switch/discard).
         isApplyingExternalRef.current = true;
+        currentModel.pushStackElement();
         currentModel.pushEditOperations(
           null,
           [{ range: currentModel.getFullModelRange(), text: activeFileContent }],
           () => null
         );
+        currentModel.pushStackElement();
         isApplyingExternalRef.current = false;
       }
     }

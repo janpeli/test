@@ -23,9 +23,11 @@ import {
 import { useAppSelector, useAppSelectorWithParams } from "@/hooks/hooks";
 import { useContext } from "react";
 import { EditorLayoutContext, useDisplayedViews } from "./editor-layout";
+import { isConflictedFile } from "@/API/editor-api/conflict-markers.core";
 import {
   ChevronDown,
   GitCommitHorizontal,
+  GitMerge,
   History,
   ImageDown,
   Save,
@@ -92,7 +94,8 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   });
 
   // Blame toggle: per file, only inside a git repo.
-  const isRepo = useAppSelector(selectGitInfo)?.isRepo === true;
+  const gitInfo = useAppSelector(selectGitInfo);
+  const isRepo = gitInfo?.isRepo === true;
   const blame = useFileBlame(openFile?.id, content);
   const blameTitle = !blame.enabled
     ? "Show who last changed each line / field"
@@ -101,6 +104,12 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
       : blame.stale
         ? "Blame shows the saved file and is out of date with your edits — save to refresh"
         : "Hide blame";
+
+  // Git conflict markers in the content: flag it, and offer a jump to SOURCE
+  // (FORM shows a conflict notice instead of the form meanwhile).
+  const conflicted =
+    !!openFile &&
+    isConflictedFile(content, openFile.modes, openFile.id, gitInfo?.conflicted);
 
   const [exportOpen, setExportOpen] = useState(false);
   const [dbmlExportOpen, setDbmlExportOpen] = useState(false);
@@ -172,6 +181,23 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
             </Toggle>
           ))}
         </div>
+
+        {conflicted && openFile && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Merge conflicts"
+            data-conflict-badge
+            className="h-[21px] shrink-0 px-1.5 gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400"
+            title="This file contains git conflict markers — resolve them in SOURCE"
+            onClick={() => {
+              if (!activeViews.includes("SOURCE")) handleToggle("SOURCE");
+            }}
+          >
+            <GitMerge className="h-[13px] w-[13px]" />
+            Conflicts
+          </Button>
+        )}
 
         {hasProductMode && products.length > 0 && (
           <div

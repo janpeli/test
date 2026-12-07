@@ -1066,6 +1066,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   margin: 0.5rem;
 }
 
+.m-4 {
+  margin: 1rem;
+}
+
 .-mx-1 {
   margin-left: -0.25rem;
   margin-right: -0.25rem;
@@ -1079,6 +1083,11 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 .mx-1\.5 {
   margin-left: 0.375rem;
   margin-right: 0.375rem;
+}
+
+.mx-2 {
+  margin-left: 0.5rem;
+  margin-right: 0.5rem;
 }
 
 .mx-auto {
@@ -1099,6 +1108,14 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 .my-4 {
   margin-top: 1rem;
   margin-bottom: 1rem;
+}
+
+.-ml-1 {
+  margin-left: -0.25rem;
+}
+
+.-ml-1\.5 {
+  margin-left: -0.375rem;
 }
 
 .mb-1 {
@@ -1419,6 +1436,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .min-h-\[3rem\] {
   min-height: 3rem;
+}
+
+.min-h-\[48px\] {
+  min-height: 48px;
 }
 
 .min-h-\[60px\] {
@@ -1797,8 +1818,16 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   resize: none;
 }
 
+.resize-y {
+  resize: vertical;
+}
+
 .resize {
   resize: both;
+}
+
+.list-disc {
+  list-style-type: disc;
 }
 
 .grid-cols-1 {
@@ -2039,6 +2068,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   white-space: nowrap;
 }
 
+.whitespace-pre-line {
+  white-space: pre-line;
+}
+
 .whitespace-pre-wrap {
   white-space: pre-wrap;
 }
@@ -2131,6 +2164,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   border-color: rgb(245 158 11 / 0.3);
 }
 
+.border-amber-500\/50 {
+  border-color: rgb(245 158 11 / 0.5);
+}
+
 .border-blue-200 {
   --tw-border-opacity: 1;
   border-color: rgb(191 219 254 / var(--tw-border-opacity));
@@ -2154,6 +2191,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .border-destructive {
   border-color: hsl(var(--destructive));
+}
+
+.border-destructive\/40 {
+  border-color: hsl(var(--destructive) / 0.4);
 }
 
 .border-foreground {
@@ -2575,6 +2616,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .pl-4 {
   padding-left: 1rem;
+}
+
+.pl-5 {
+  padding-left: 1.25rem;
 }
 
 .pl-6 {
@@ -3187,6 +3232,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   animation-duration: 200ms;
 }
 
+.\!running {
+  animation-play-state: running !important;
+}
+
 .running {
   animation-play-state: running;
 }
@@ -3393,10 +3442,6 @@ div.basic-select > select {
   box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 
-.focus\:flex:focus {
-  display: flex;
-}
-
 .focus\:bg-accent:focus {
   background-color: hsl(var(--accent));
 }
@@ -3511,12 +3556,16 @@ div.basic-select > select {
   background-color: transparent;
 }
 
+.group:focus-within .group-focus-within\:invisible {
+  visibility: hidden;
+}
+
 .group:focus-within .group-focus-within\:flex {
   display: flex;
 }
 
-.group:focus-within .group-focus-within\:pr-7 {
-  padding-right: 1.75rem;
+.group:focus-within .group-focus-within\:pr-\[4\.5rem\] {
+  padding-right: 4.5rem;
 }
 
 .group:focus-within .group-focus-within\:opacity-100 {
@@ -3527,6 +3576,10 @@ div.basic-select > select {
   visibility: visible;
 }
 
+.group:hover .group-hover\:invisible {
+  visibility: hidden;
+}
+
 .group:hover .group-hover\:flex {
   display: flex;
 }
@@ -3535,8 +3588,12 @@ div.basic-select > select {
   background-color: hsl(var(--primary));
 }
 
-.group:hover .group-hover\:pr-7 {
-  padding-right: 1.75rem;
+.group:hover .group-hover\:pr-14 {
+  padding-right: 3.5rem;
+}
+
+.group:hover .group-hover\:pr-\[4\.5rem\] {
+  padding-right: 4.5rem;
 }
 
 .group:hover .group-hover\:opacity-100 {
@@ -4165,6 +4222,10 @@ div.basic-select > select {
 
 .\[\&_\[cmdk-item\]_svg\]\:w-5 [cmdk-item] svg {
   width: 1.25rem;
+}
+
+.\[\&_\[data-radix-scroll-area-viewport\]\>div\]\:\!block [data-radix-scroll-area-viewport]>div {
+  display: block !important;
 }
 
 .\[\&_svg\]\:pointer-events-none svg {

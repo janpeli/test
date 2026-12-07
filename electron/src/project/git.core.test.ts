@@ -9,11 +9,15 @@ import {
   isUnbornBranchError,
   mapToProjectRelative,
   parseBlamePorcelain,
+  parseBranchList,
   parseLog,
   parseNameStatus,
   toFileHistory,
   toProjectRelative,
   uncommittedBlame,
+  groupStatusFiles,
+  stagedRenameSources,
+  conflictedOutsideProject,
 } from "./git.core";
 
 const rec = (h: string, a: string, d: string, s: string, ns = "") =>
@@ -186,5 +190,101 @@ describe("isNoBlameBaseError", () => {
     expect(isNoBlameBaseError("fatal: no such path 'proj/u.yaml' in HEAD")).toBe(true);
     expect(isNoBlameBaseError("fatal: no such ref: HEAD")).toBe(true);
     expect(isNoBlameBaseError("fatal: Unable to create '.git/index.lock'")).toBe(false);
+  });
+});
+
+describe("parseBranchList", () => {
+  it("parses for-each-ref output (current, upstream, gone)", () => {
+    const raw =
+      "refs/heads/feature/x\0 \0\0\n" +
+      "refs/heads/made\0*\0origin/made\0[gone]\n" +
+      "refs/heads/main\0 \0origin/main\0[ahead 1, behind 2]\n";
+    expect(parseBranchList(raw)).toEqual([
+      { name: "feature/x", current: false, upstream: null, upstreamGone: false },
+      { name: "made", current: true, upstream: "origin/made", upstreamGone: true },
+      { name: "main", current: false, upstream: "origin/main", upstreamGone: false },
+    ]);
+  });
+  it("is empty for no branches", () => {
+    expect(parseBranchList("")).toEqual([]);
+  });
+});
+
+describe("groupStatusFiles", () => {
+  const e = (xy: string, path: string) => ({ path, index: xy[0], working_dir: xy[1] });
+  it("lists a staged rename under staged (new path)", () => {
+    const g = groupStatusFiles([e("R ", "b.yaml")]);
+    expect(g.staged).toEqual(["b.yaml"]);
+    expect(g.modified).toEqual([]);
+    expect(g.deleted).toEqual([]);
+    expect(g.unstaged).toEqual([]);
+  });
+  it("keeps MD / AD files visible", () => {
+    const g = groupStatusFiles([e("MD", "c.yaml"), e("AD", "d.yaml")]);
+    expect(g.staged).toEqual(["c.yaml", "d.yaml"]);
+    expect(g.deleted).toEqual(["c.yaml", "d.yaml"]);
+    expect(g.modified).toEqual(["c.yaml"]);
+    expect(g.unstaged).toEqual(["c.yaml", "d.yaml"]);
+  });
+  it("keeps intent-to-add files visible as unstaged changes", () => {
+    const g = groupStatusFiles([e(" A", "ita.yaml")]);
+    expect(g.staged).toEqual([]);
+    expect(g.modified).toEqual(["ita.yaml"]);
+    expect(g.unstaged).toEqual(["ita.yaml"]);
+    expect(g.not_added).toEqual([]);
+  });
+  it("matches simple-git for the common states", () => {
+    const g = groupStatusFiles([
+      e("M ", "m1"),
+      e(" M", "m2"),
+      e("AM", "n"),
+      e("D ", "d1"),
+      e(" D", "d2"),
+      e("??", "u"),
+      e("UU", "c"),
+      e("AA", "c2"),
+      e("!!", "ign"),
+    ]);
+    expect(g.staged).toEqual(["m1", "n", "d1"]);
+    expect(g.modified).toEqual(["m1", "m2", "n"]);
+    expect(g.deleted).toEqual(["d1", "d2"]);
+    expect(g.not_added).toEqual(["u"]);
+    expect(g.conflicted).toEqual(["c", "c2"]);
+    expect(g.unstaged).toEqual(["m2", "n", "d2"]);
+  });
+});
+
+describe("stagedRenameSources", () => {
+  const e = (xy: string, path: string, from?: string) => ({
+    path,
+    from,
+    index: xy[0],
+    working_dir: xy[1],
+  });
+  it("maps staged renames inside the project, project-relative", () => {
+    expect(
+      stagedRenameSources("models/", [
+        e("R ", "models/b.yaml", "models/a.yaml"),
+        e("RM", "models/d.yaml", "models/c.yaml"),
+        e("M ", "models/x.yaml"),
+      ])
+    ).toEqual({ "b.yaml": "a.yaml", "d.yaml": "c.yaml" });
+  });
+  it("skips renames from or to outside the project", () => {
+    expect(
+      stagedRenameSources("models/", [
+        e("R ", "models/b.yaml", "docs/a.yaml"),
+        e("R ", "docs/b.yaml", "models/a.yaml"),
+      ])
+    ).toEqual({});
+  });
+});
+
+describe("conflictedOutsideProject", () => {
+  it("keeps only conflicts outside the project folder", () => {
+    expect(
+      conflictedOutsideProject("models/", ["models/a.yaml", "docs/readme.md"])
+    ).toEqual(["docs/readme.md"]);
+    expect(conflictedOutsideProject("", ["a.yaml"])).toEqual([]);
   });
 });

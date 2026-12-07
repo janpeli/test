@@ -312,6 +312,8 @@ async function readProjectDataRecurisive(
  *        the file on disk still exists and its mtime differs, the file was
  *        changed externally: the write is refused and a conflict is returned.
  *        Omitted/0 skips the check (new files, or a user-confirmed overwrite).
+ * @param props.expectAbsent - New, never-saved file: refuse with a conflict if
+ *        a file already exists at the path (created externally, e.g. a pull).
  * @returns `{ ok: true, mtimeMs }` with the fresh mtime after writing, or
  *          `{ ok: false, conflict: true, currentMtimeMs }` when refused.
  */
@@ -321,7 +323,10 @@ export async function saveFileContent(
   assertAbsoluteCleanPath(props.folderPath);
   const fileWriter = new FileWriter(props.folderPath);
 
-  if (props.expectedMtimeMs && props.expectedMtimeMs > 0) {
+  if (props.expectAbsent) {
+    const currentMtimeMs = await fileWriter.statMtimeMs(props.filePath);
+    if (currentMtimeMs > 0) return { ok: false, conflict: true, currentMtimeMs };
+  } else if (props.expectedMtimeMs && props.expectedMtimeMs > 0) {
     const currentMtimeMs = await fileWriter.statMtimeMs(props.filePath);
     // currentMtimeMs === 0 means the file no longer exists — a plain write
     // recreates it, so that is not treated as a conflict.
