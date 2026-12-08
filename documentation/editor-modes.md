@@ -6,7 +6,7 @@
 
 `ContentEditor` renders all panes simultaneously, toggling visibility via `aria-hidden` and inline `width: 0`. When two or more views are active the panes split horizontally with a draggable resize bar.
 
-**Narrow editor = one pane.** When the editor area is narrower than `NARROW_EDITOR_PX` (900px, `src/lib/pane-layout.core.ts`, measured by a ResizeObserver on the `ContentEditor` root), only the **most recently opened** view is displayed — `activeViews` is ordered by opening, its last entry wins. `activeViews` itself is not changed, so widening restores the split. In narrow mode the menubar toggles call `switchFileView` instead of `toggleFileView`: an open view is moved to the end, a closed one **replaces** the displayed (last) one, so switching while narrow doesn't grow the split that returns on widening. `openFileHistory` moves/adds HISTORY to the end (`focusView`). Anything that depends on a pane actually being on screen must use `useDisplayedViews(editorIdx)` / `EditorLayoutContext` (`src/features/Editor/editor-layout.ts`), not raw `activeViews`.
+**Narrow editor = one pane.** When the editor area is narrower than `NARROW_EDITOR_PX` (900px, `src/lib/pane-layout.core.ts`, measured by a ResizeObserver on the `ContentEditor` root), only the **most recently opened** view is displayed — `activeViews` is ordered by opening, its last entry wins. `activeViews` itself is not changed, so widening restores the split. In narrow mode the menubar toggles call `switchFileView` instead of `toggleFileView`: an open view is moved to the end, a closed one **replaces** the displayed (last) one, so switching while narrow doesn't grow the split that returns on widening. Programmatic openers of transient panes (`openFileHistory` → `setFileHistorySelection`, compare → `setFileCompareTarget`) always use `focusView` (add/move to the end) even when narrow, so closing HISTORY/COMPARE brings back the view that was displayed before. Panes are kept mounted at zero width when hidden — except COMPARE, mounted on first use per file (see [compare-view.md](compare-view.md)). Anything that depends on a pane actually being on screen must use `useDisplayedViews(editorIdx)` / `EditorLayoutContext` (`src/features/Editor/editor-layout.ts`), not raw `activeViews`.
 
 - **SOURCE** — Monaco editor, raw file content
 - **FORM** — Dynamic form generated from plugin JSON Schema. `RenderFormField` recurses through schema properties, routing to typed field components.
@@ -15,8 +15,9 @@
 - **PRODUCT** — Read-only Monaco view of a *product*: a Nunjucks template (declared on the object type in `config.yaml`) rendered against the object's data. See [plugins-and-products.md](plugins-and-products.md#products).
 - **DRAWIO** — Full drawio diagram editor for `*.drawio` XML files, embedded in an iframe. See [drawio.md](drawio.md).
 - **HISTORY** — Git history of the open file, toggled from the menubar for any file (not part of `modes`). Full details: [history-view.md](history-view.md).
+- **COMPARE** — Read-only diff of the open file against another file, its saved version or clipboard text; shown via the Compare menu / context menus (not part of `modes`). Full details: [compare-view.md](compare-view.md).
 
-`EditorModeType`: `"SOURCE" | "FORM" | "MARKDOWN" | "PRODUCT" | "CANVAS" | "DRAWIO" | "HISTORY"`
+`EditorModeType`: `"SOURCE" | "FORM" | "MARKDOWN" | "PRODUCT" | "CANVAS" | "DRAWIO" | "DBML" | "HISTORY" | "COMPARE"`
 
 `createEditedFile()` in `editor-api.ts` assigns modes by file type:
 - `*.can.md` — detected by `name.endsWith(".can")` → `["SOURCE", "CANVAS"]`

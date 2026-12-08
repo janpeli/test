@@ -1,5 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
-import * as monaco from "monaco-editor";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { AlignJustify, Columns, RotateCcw } from "lucide-react";
 import type { GitCommit } from "electron/src/project";
 import { useAppSelector, useAppSelectorWithParams } from "@/hooks/hooks";
@@ -9,7 +8,6 @@ import {
 } from "@/API/editor-api/editor-api.selectors";
 import { useDisplayedViews } from "../editor-layout";
 import { setHistorySelection } from "@/API/editor-api/editor-api";
-import { selectEditorFontSize } from "@/API/GUI-api/editor-font-size.slice";
 import { selectGitInfo } from "@/API/git-api/git-api.selectors";
 import { selectSchemaByFileId } from "@/API/project-api/project-api.selectors";
 import { absoluteDate, relativeDate } from "@/lib/relative-date.core";
@@ -20,7 +18,6 @@ import {
   defaultSelection,
   hasWorktreeChanges,
   keepSelectionAfterReload,
-  minimalReplace,
   previewKindFor,
   readHistoryView,
   readSideBySide,
@@ -37,6 +34,7 @@ import { useFieldDiff } from "./use-field-diff";
 import { HistoryPreview } from "./history-preview";
 import { RestoreConfirmDialog } from "./restore-confirm-dialog";
 import { restoreRevisionContent } from "./restore-revision";
+import { applyInPlace, useMonacoDiff } from "../diff/use-monaco-diff";
 
 type GitHistoryEditorProps = {
   editorIdx: number;
@@ -57,14 +55,6 @@ type CommitTexts = {
   modified: string | null;
 };
 
-type DiffModels = {
-  original: monaco.editor.ITextModel;
-  modified: monaco.editor.ITextModel;
-};
-
-const FONT_FAMILY =
-  '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
-
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Identity of a commit diff (file + commit + both side paths). */
@@ -74,25 +64,6 @@ const commitDiffKey = (
   originalPath: string,
   modifiedPath: string
 ) => `${fileId}\0${hash}\0${originalPath}\0${modifiedPath}`;
-
-/** Updates a model to `text` with one minimal edit (keeps the diff's scroll). */
-function applyInPlace(model: monaco.editor.ITextModel, text: string) {
-  const r = minimalReplace(model.getValue(), text);
-  if (!r) return;
-  const start = model.getPositionAt(r.start);
-  const end = model.getPositionAt(r.end);
-  model.applyEdits([
-    {
-      range: new monaco.Range(
-        start.lineNumber,
-        start.column,
-        end.lineNumber,
-        end.column
-      ),
-      text: r.text,
-    },
-  ]);
-}
 
 /**
  * HISTORY pane: the git history of the open file plus a read-only Monaco diff
@@ -122,7 +93,6 @@ function GitHistoryEditor({ editorIdx }: GitHistoryEditorProps) {
   const openFile = useAppSelectorWithParams(selectOpenFile, { editorIdx });
   const folderPath = useAppSelector((s) => s.projectAPI.folderPath);
   const gitInfo = useAppSelector(selectGitInfo);
-  const fontSize = useAppSelector(selectEditorFontSize);
   const yamlSchema = useAppSelectorWithParams(selectSchemaByFileId, {
     fileId: openFile?.id ?? "",
   });
@@ -141,13 +111,6 @@ function GitHistoryEditor({ editorIdx }: GitHistoryEditorProps) {
     openFile?.plugin_uuid && openFile?.modes?.includes("FORM")
   );
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const diffRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
-  const modelsRef = useRef<DiffModels | null>(null);
-  // Identity of the diff currently shown, so re-showing the pane (or an
-  // unrelated re-render) doesn't refetch/recreate the same diff.
-  const shownKeyRef = useRef<string | null>(null);
-
   const [loaded, setLoaded] = useState<LoadedHistory | null>(null);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -156,6 +119,11 @@ function GitHistoryEditor({ editorIdx }: GitHistoryEditorProps) {
   const [sideBySide, setSideBySide] = useState(() =>
     readSideBySide(window.localStorage)
   );
+  // Diff editor, theme and font size (shared with the COMPARE pane). Its
+  // `shownKeyRef` is the identity of the diff currently shown, so re-showing
+  // the pane (or an unrelated re-render) doesn't refetch/recreate the same diff.
+  const { containerRef, diffRef, modelsRef, shownKeyRef, showDiff, isDark } =
+    useMonacoDiff({ renderSideBySide: sideBySide });
   // Preferred view; the one shown may fall back (see resolveHistoryView).
   const [viewPref, setViewPref] = useState<HistoryViewMode>(() =>
     readHistoryView(window.localStorage)
@@ -192,83 +160,6 @@ function GitHistoryEditor({ editorIdx }: GitHistoryEditorProps) {
   liveContentRef.current = liveContent;
   const headRef = useRef(head);
   headRef.current = head;
-
-  // --- Theme (MutationObserver pattern, see CLAUDE.md) and font size --------
-  const [isDark, setIsDark] = useState(
-    document.documentElement.classList.contains("dark")
-  );
-  useEffect(() => {
-    const observer = new MutationObserver(() => {
-      setIsDark(document.documentElement.classList.contains("dark"));
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    monaco.editor.setTheme(isDark ? "vs-dark" : "vs");
-  }, [isDark]);
-  useEffect(() => {
-    diffRef.current?.updateOptions({ fontSize });
-  }, [fontSize]);
-
-  // --- Diff editor lifecycle ------------------------------------------------
-  useEffect(() => {
-    if (!containerRef.current || diffRef.current) return;
-    diffRef.current = monaco.editor.createDiffEditor(containerRef.current, {
-      theme: document.documentElement.classList.contains("dark")
-        ? "vs-dark"
-        : "vs",
-      // Hidden panes sit at width 0; automaticLayout relayouts on unhide.
-      automaticLayout: true,
-      readOnly: true,
-      originalEditable: false,
-      domReadOnly: true,
-      renderSideBySide: sideBySide,
-      // Honour the toolbar toggle even in a narrow split pane.
-      useInlineViewWhenSpaceIsLimited: false,
-      minimap: { enabled: false },
-      scrollBeyondLastLine: false,
-      fontSize,
-      fontFamily: FONT_FAMILY,
-      fontLigatures: true,
-    });
-    return () => {
-      const editor = diffRef.current;
-      const models = modelsRef.current;
-      editor?.setModel(null);
-      editor?.dispose();
-      models?.original.dispose();
-      models?.modified.dispose();
-      diffRef.current = null;
-      modelsRef.current = null;
-      shownKeyRef.current = null;
-    };
-    // Runs once on mount; fontSize/sideBySide are only initial values here —
-    // live changes go through updateOptions.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  /** Swaps in fresh models for a new diff and disposes the previous pair. */
-  const showDiff = useCallback(
-    (key: string, original: string, modified: string, language: string) => {
-      const editor = diffRef.current;
-      if (!editor) return;
-      const prev = modelsRef.current;
-      const next: DiffModels = {
-        original: monaco.editor.createModel(original, language),
-        modified: monaco.editor.createModel(modified, language),
-      };
-      editor.setModel(next);
-      modelsRef.current = next;
-      shownKeyRef.current = key;
-      prev?.original.dispose();
-      prev?.modified.dispose();
-    },
-    []
-  );
 
   const changeView = (mode: HistoryViewMode) => {
     setViewPref(mode);
@@ -423,7 +314,7 @@ function GitHistoryEditor({ editorIdx }: GitHistoryEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [visible, folderPath, fileId, selection, originalPath, modifiedPath, showDiff]);
+  }, [visible, folderPath, fileId, selection, originalPath, modifiedPath, showDiff, shownKeyRef]);
 
   // Working-tree diff follows the live content (per keystroke) and HEAD in
   // place — no editor/model recreation, no HEAD refetch. Skipped while hidden;
@@ -435,7 +326,7 @@ function GitHistoryEditor({ editorIdx }: GitHistoryEditorProps) {
     if (!models) return;
     applyInPlace(models.original, head ?? "");
     applyInPlace(models.modified, liveContent);
-  }, [visible, selection, fileId, head, liveContent]);
+  }, [visible, selection, fileId, head, liveContent, shownKeyRef, modelsRef]);
 
   // --- View mode (Text / Fields) --------------------------------------------
   // Both sides of the selected diff as text; undefined while loading / none.

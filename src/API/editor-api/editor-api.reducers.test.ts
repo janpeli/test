@@ -6,6 +6,8 @@ import {
   removeEditedFile,
   setOpenFileId,
   setFileHistorySelection,
+  setFileCompareTarget,
+  filesDeleted,
   initialState,
   type EditorApiState,
   type EditedFile,
@@ -136,5 +138,47 @@ describe("setFileHistorySelection", () => {
       setFileHistorySelection({ fileId: "A", selection: "abc123" })
     );
     expect(activeEditor(state).editedFiles[0].activeViews).toEqual(["SOURCE"]);
+  });
+});
+
+describe("programmatic view opening", () => {
+  const views = (state: EditorApiState) => activeEditor(state).editedFiles[0].activeViews;
+  const split = () => run(addEditedFile({ ...file("A"), activeViews: ["SOURCE", "FORM"] }));
+
+  it("COMPARE is added to the split, so closing it restores the previous view", () => {
+    let state = reducer(split(), setFileCompareTarget({ fileId: "A", target: { kind: "saved" } }));
+    expect(views(state)).toEqual(["SOURCE", "FORM", "COMPARE"]);
+    // Repeated use doesn't pile panes up.
+    state = reducer(state, setFileCompareTarget({ fileId: "A", target: { kind: "saved" } }));
+    expect(views(state)).toEqual(["SOURCE", "FORM", "COMPARE"]);
+  });
+
+  it("HISTORY is added to the split", () => {
+    const state = reducer(
+      split(),
+      setFileHistorySelection({ fileId: "A", selection: "WORKTREE", show: true })
+    );
+    expect(views(state)).toEqual(["SOURCE", "FORM", "HISTORY"]);
+  });
+});
+
+describe("compare target lifetime", () => {
+  const target = (state: EditorApiState) =>
+    activeEditor(state).editedFiles.find((f) => f.id === "A")?.compareTarget;
+  const comparing = () =>
+    run(
+      addEditedFile(file("A")),
+      addEditedFile(file("B")),
+      setFileCompareTarget({ fileId: "A", target: { kind: "file", fileId: "B" } })
+    );
+
+  it("survives closing the target's tab (still readable from disk)", () => {
+    const state = reducer(comparing(), removeEditedFile("B"));
+    expect(target(state)).toEqual({ kind: "file", fileId: "B" });
+  });
+
+  it("is cleared when the target file is deleted", () => {
+    const state = reducer(reducer(comparing(), removeEditedFile("B")), filesDeleted(["B"]));
+    expect(target(state)).toBeUndefined();
   });
 });

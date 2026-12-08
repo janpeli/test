@@ -13,6 +13,18 @@ import {
   requestCloseFiles,
 } from "@/API/editor-api/editor-api";
 import { getCloseTargets, toAbsolutePath } from "./tab-context.core";
+import { selectAnyEditedFileById } from "@/API/editor-api/editor-api.selectors";
+import { selectCompareSelection } from "@/API/editor-api/compare.slice";
+import {
+  compareWithClipboard,
+  compareWithSaved,
+  compareWithSelected,
+  selectForCompare,
+} from "@/API/editor-api/compare-api";
+import {
+  baseName,
+  canCompareWithSelected,
+} from "@/features/Editor/compare/compare.core";
 
 interface TabContextMenuProps {
   children: React.ReactNode;
@@ -37,6 +49,12 @@ function TabContextMenu({
     useAppSelectorWithParams(selectEditedFilesIds, { editorIdx }) ?? [];
   const folderPath = useAppSelector(selectProjectPath);
   const idx = tabIds.indexOf(fileId);
+  const compareSelection = useAppSelector(selectCompareSelection);
+  // Select the boolean, not the file: its reference changes per keystroke.
+  const canCompareSaved = useAppSelector((s) => {
+    const file = selectAnyEditedFileById(s, fileId);
+    return !!file?.isDirty && !file.isNew;
+  });
 
   return (
     <ContextMenu>
@@ -67,6 +85,24 @@ function TabContextMenu({
           }
         >
           Close to the Right
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={() => selectForCompare(fileId)}>
+          Select for Compare
+        </ContextMenuItem>
+        {canCompareWithSelected(compareSelection, fileId) && (
+          <ContextMenuItem onSelect={() => compareWithSelected(fileId)}>
+            Compare with &apos;{baseName(compareSelection)}&apos;
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem
+          disabled={!canCompareSaved}
+          onSelect={() => compareWithSaved(fileId)}
+        >
+          Compare with Saved
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => compareWithClipboard(fileId)}>
+          Compare with Clipboard
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem

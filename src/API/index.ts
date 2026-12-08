@@ -2,6 +2,7 @@ import "./editor-api/editor-api";
 
 export const COMMAND_CATEGORIES = [
   "Open",
+  "Compare",
   "Create",
   "Clipboard",
   "Path",

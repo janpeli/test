@@ -10,6 +10,8 @@ import {
   ScrollPosition,
 } from "./editor-api.slice";
 import { focusView, switchToView } from "@/lib/pane-layout.core";
+import type { CompareTarget } from "@/features/Editor/compare/compare.core";
+import { rewriteIdOnRename } from "./compare-paths.core";
 
 //HELPER FUNCTIONS
 function createEditor(): EditorState {
@@ -162,6 +164,21 @@ const reducers = {
       setEditorActive(state, editor.editorIdx);
     }
   },
+  // A file no longer exists on disk (deleted, or a never-saved file closed):
+  // files comparing against it lose their target. A plain tab close does NOT
+  // dispatch this — a closed target is still read from disk by CompareEditor.
+  filesDeleted: (state: EditorApiState, action: PayloadAction<string[]>) => {
+    const gone = new Set(action.payload);
+    for (const editor of state.editors) {
+      for (const file of editor.editedFiles) {
+        if (
+          file.compareTarget?.kind === "file" &&
+          gone.has(file.compareTarget.fileId)
+        )
+          file.compareTarget = undefined;
+      }
+    }
+  },
   removeEditedFile: (state: EditorApiState, action: PayloadAction<string>) => {
     for (const editor of state.editors) {
       if (editor.editedFiles.some((file) => file.id === action.payload)) {
@@ -299,9 +316,13 @@ const reducers = {
     for (const editor of state.editors) {
       const file = editor.editedFiles.find((f) => f.id === fileId);
       if (file) {
-        // HISTORY is toggled per file and never part of `modes`.
+        // HISTORY/COMPARE are toggled per file and never part of `modes`.
         const next = views.filter(
-          (v) => v === "HISTORY" || !file.modes || file.modes.includes(v)
+          (v) =>
+            v === "HISTORY" ||
+            v === "COMPARE" ||
+            !file.modes ||
+            file.modes.includes(v)
         );
         if (next.length > 0) file.activeViews = next;
         break;
@@ -395,7 +416,25 @@ const reducers = {
         file.historySelection = selection;
         // Make HISTORY the most recently opened view, so it is the one shown
         // when the editor is too narrow for a split (see pane-layout.core).
+        // Added, not swapped in: closing it brings back the previous view.
         if (show) file.activeViews = [...focusView(file.activeViews, "HISTORY")];
+        break;
+      }
+    }
+  },
+  // Sets what the COMPARE pane compares the file against and makes COMPARE
+  // the most recently opened view (the one shown when the editor is narrow).
+  // Added, not swapped in: closing it brings back the previous view.
+  setFileCompareTarget: (
+    state: EditorApiState,
+    action: PayloadAction<{ fileId: string; target: CompareTarget }>
+  ) => {
+    const { fileId, target } = action.payload;
+    for (const editor of state.editors) {
+      const file = editor.editedFiles.find((f) => f.id === fileId);
+      if (file) {
+        file.compareTarget = target;
+        file.activeViews = [...focusView(file.activeViews, "COMPARE")];
         break;
       }
     }
@@ -487,6 +526,13 @@ const reducers = {
     const prefix = oldId + "/";
     for (const editor of state.editors) {
       editor.editedFiles = editor.editedFiles.map((file) => {
+        // A `file` compare target follows the renamed/moved file or folder.
+        const t = file.compareTarget;
+        if (t?.kind === "file") {
+          const next = rewriteIdOnRename(t.fileId, oldId, newId);
+          if (next !== t.fileId)
+            file = { ...file, compareTarget: { kind: "file", fileId: next } };
+        }
         // On a rename `newName` is supplied so the open file's tab label tracks
         // the new name; a plain move omits it and keeps the existing name.
         if (file.id === oldId)

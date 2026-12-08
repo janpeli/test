@@ -18,8 +18,26 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { selectAllOpenFileIds } from "@/API/editor-api/editor-api.selectors";
+import { shallowEqual } from "react-redux";
+import { selectCompareSelection } from "@/API/editor-api/compare.slice";
+import {
+  closeCompare,
+  compareFiles,
+  compareWithClipboard,
+  compareWithSaved,
+  compareWithSelected,
+  selectForCompare,
+} from "@/API/editor-api/compare-api";
+import {
+  baseName,
+  canCompareWithSelected,
+} from "./compare/compare.core";
 import { useAppSelector, useAppSelectorWithParams } from "@/hooks/hooks";
 import { useContext } from "react";
 import { EditorLayoutContext, useDisplayedViews } from "./editor-layout";
@@ -27,6 +45,7 @@ import { isConflictedFile } from "@/API/editor-api/conflict-markers.core";
 import {
   ChevronDown,
   GitCommitHorizontal,
+  GitCompare,
   GitMerge,
   History,
   ImageDown,
@@ -110,6 +129,14 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
   const conflicted =
     !!openFile &&
     isConflictedFile(content, openFile.modes, openFile.id, gitInfo?.conflicted);
+
+  // Compare menu: other open files (any editor pane) as quick targets.
+  // Ids only (not the editors array): content edits replace `editors`, and
+  // shallowEqual keeps this menubar from re-rendering on every keystroke.
+  const allOpenFileIds = useAppSelector(selectAllOpenFileIds, shallowEqual);
+  const compareSelection = useAppSelector(selectCompareSelection);
+  const otherOpenFiles = allOpenFileIds.filter((id) => id !== openFile?.id);
+  const compareActive = activeViews.includes("COMPARE");
 
   const [exportOpen, setExportOpen] = useState(false);
   const [dbmlExportOpen, setDbmlExportOpen] = useState(false);
@@ -267,6 +294,75 @@ function ContentEditorMenubar({ editorIdx }: ContentEditorMenubarProps) {
             <History className="h-[13px] w-[13px]" />
             History
           </Toggle>
+        )}
+
+        {openFile && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Compare"
+                data-state={compareActive ? "on" : "off"}
+                className={cn(
+                  "h-[21px] px-2 text-[11px] gap-1 text-muted-foreground",
+                  compareActive && "bg-accent text-accent-foreground"
+                )}
+                title="Compare this file with another file, its saved version or the clipboard"
+              >
+                <GitCompare className="h-[13px] w-[13px]" />
+                Compare
+                <ChevronDown className="h-[11px] w-[11px]" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-96 overflow-y-auto">
+              <DropdownMenuItem
+                disabled={!openFile.isDirty || openFile.isNew}
+                onSelect={() => compareWithSaved(openFile.id)}
+              >
+                Compare with Saved
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => compareWithClipboard(openFile.id)}>
+                Compare with Clipboard
+              </DropdownMenuItem>
+              {canCompareWithSelected(compareSelection, openFile.id) && (
+                <DropdownMenuItem
+                  onSelect={() => compareWithSelected(openFile.id)}
+                  title={compareSelection}
+                >
+                  Compare with &apos;{baseName(compareSelection)}&apos;
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => selectForCompare(openFile.id)}>
+                Select for Compare
+              </DropdownMenuItem>
+              {otherOpenFiles.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-[11px] text-muted-foreground">
+                    Compare with open file
+                  </DropdownMenuLabel>
+                  {otherOpenFiles.map((id) => (
+                    <DropdownMenuItem
+                      key={id}
+                      title={id}
+                      onSelect={() => compareFiles(openFile.id, id)}
+                    >
+                      {baseName(id)}
+                    </DropdownMenuItem>
+                  ))}
+                </>
+              )}
+              {compareActive && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => closeCompare(openFile.id)}>
+                    Close Compare
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
 
         {canvasActive && openFile && (

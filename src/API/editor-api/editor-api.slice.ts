@@ -1,5 +1,6 @@
 import { createSlice } from "@reduxjs/toolkit";
 import reducers from "./editor-api.reducers";
+import type { CompareTarget } from "@/features/Editor/compare/compare.core";
 
 export interface EditorApiState {
   editors: EditorState[];
@@ -22,7 +23,8 @@ export type EditorModeType =
   | "CANVAS"
   | "DRAWIO"
   | "DBML"
-  | "HISTORY";
+  | "HISTORY"
+  | "COMPARE";
 
 export interface ScrollPosition {
   scrollTop: number;
@@ -67,6 +69,9 @@ export interface EditedFile {
   // commit hash. Undefined until the pane picks its default (worktree when the
   // file has changes, else the newest commit). Set by openFileHistory().
   historySelection?: "WORKTREE" | string;
+  // Left side of the COMPARE pane (the right side is this file's live
+  // content). Set by the compare-api actions together with showing the pane.
+  compareTarget?: CompareTarget;
   // True when `editorForms[id]` no longer reflects the content and the content
   // doesn't parse (set when a reload from disk or a SOURCE save brings in
   // invalid YAML). The FORM pane shows a notice instead of the stale form, and
@@ -101,6 +106,7 @@ export const {
   setOpenFileId,
   addEditedFile,
   removeEditedFile,
+  filesDeleted,
   reorderEditedFile,
   reorderEditedFileThisLast,
   closeEditor,
@@ -108,6 +114,7 @@ export const {
   toggleFileActiveView,
   switchFileActiveView,
   setFileActiveViews,
+  setFileCompareTarget,
   updateFileScrollPositionForMode,
   setFilePaneSizes,
   setFileContent,

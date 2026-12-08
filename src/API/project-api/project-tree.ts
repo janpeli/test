@@ -31,7 +31,10 @@ import { renameFormHistoryId } from "../editor-api/editor-history.slice";
 import { closeFile, createEditedFile, saveEditedFile } from "../editor-api/editor-api";
 import { DRAWIO_EMPTY_DIAGRAM } from "@/features/Editor/drawio-editor/drawio-embed.core";
 import { IdefValues } from "@/features/Editor/utilities";
-import { removeEditedFile } from "../editor-api/editor-api.slice";
+import {
+  filesDeleted,
+  removeEditedFile,
+} from "../editor-api/editor-api.slice";
 import { refreshGitInfo } from "../git-api/git-api";
 import {
   clearDirtyFileMissingWarning,
@@ -145,6 +148,7 @@ export const deleteProjectFile = async (id: string) => {
 
     await window.project.deleteFile({ folderPath, filePath: id });
     store.dispatch(removeEditedFile(id));
+    store.dispatch(filesDeleted([id]));
     store.dispatch(removeProjectStructure(id));
     update_MAIN_SIDEBAR_TREES();
     refreshGitInfo();
@@ -604,6 +608,7 @@ export const deleteProjectFolder = async (id: string) => {
     const leafIds = getAllLeafIds(node);
     await window.project.deleteFolder({ folderPath, folderRelativePath: id });
     leafIds.forEach((leafId) => store.dispatch(removeEditedFile(leafId)));
+    store.dispatch(filesDeleted(leafIds));
     store.dispatch(removeProjectStructure(id));
     update_MAIN_SIDEBAR_TREES();
     refreshGitInfo();

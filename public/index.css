@@ -921,6 +921,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   visibility: hidden;
 }
 
+.\!collapse {
+  visibility: collapse !important;
+}
+
 .collapse {
   visibility: collapse;
 }

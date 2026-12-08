@@ -1,4 +1,5 @@
 import type { RootState } from "../../app/store";
+import { createSelector } from "@reduxjs/toolkit";
 import { ParameterizedSelector } from "@/hooks/hooks";
 import { EditedFile, EditorModeType, ScrollPosition } from "./editor-api.slice";
 import { Plugin, ProductDefinition } from "electron/src/project";
@@ -123,6 +124,14 @@ export const selectEditors = (state: RootState) => {
 export const selectEditorsLength = (state: RootState) => {
   return state.editorAPI.editors.length;
 };
+
+// Unique ids of every open file across all editor panes. Memoized on the
+// editors array so repeated calls return the same reference; consumers that
+// only need the ids should use `useSelector(..., shallowEqual)` so content
+// edits (which replace the editors array) don't re-render them.
+export const selectAllOpenFileIds = createSelector([selectEditors], (editors) => [
+  ...new Set(editors.flatMap((ed) => ed.editedFiles.map((f) => f.id))),
+]);
 
 // Derived array memoized on the editedFiles reference — returning a fresh
 // .map() each call would make react-redux re-render every subscriber on any

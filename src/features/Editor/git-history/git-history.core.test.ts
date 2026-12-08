@@ -9,6 +9,7 @@ import {
   minimalReplace,
   previewKindFor,
   readHistoryView,
+  COMPARE_SIDE_BY_SIDE_KEY,
   readSideBySide,
   resolveHistoryView,
   restoreState,
@@ -117,6 +118,17 @@ describe("side-by-side preference", () => {
     writeSideBySide(storage, false);
     expect(readSideBySide(storage)).toBe(false);
     writeSideBySide(storage, true);
+    expect(readSideBySide(storage)).toBe(true);
+  });
+
+  it("keeps COMPARE's preference separate from HISTORY's", () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+    };
+    writeSideBySide(storage, false, COMPARE_SIDE_BY_SIDE_KEY);
+    expect(readSideBySide(storage, COMPARE_SIDE_BY_SIDE_KEY)).toBe(false);
     expect(readSideBySide(storage)).toBe(true);
   });
 

@@ -4,6 +4,7 @@ import {
   EditorModeType,
   addEditedFile,
   removeEditedFile,
+  filesDeleted,
   setOpenFileId,
   reorderEditedFile,
   reorderEditedFileThisLast,
@@ -748,6 +749,7 @@ export const closeFile = (id: string) => {
   store.dispatch(clearFormHistory(id));
 
   if (isNew) {
+    store.dispatch(filesDeleted([id]));
     store.dispatch(removeProjectStructure(id));
     update_MAIN_SIDEBAR_TREES();
   }

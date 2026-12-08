@@ -182,13 +182,16 @@ export function applyReplace(text: string, r: TextReplace): string {
 }
 
 const SIDE_BY_SIDE_KEY = "git-history-diff-side-by-side";
+/** COMPARE keeps its own preference so it never changes HISTORY's. */
+export const COMPARE_SIDE_BY_SIDE_KEY = "compare-diff-side-by-side";
 
 /** Reads the persisted side-by-side preference (default: side-by-side). */
 export function readSideBySide(
-  storage: Pick<Storage, "getItem"> | undefined
+  storage: Pick<Storage, "getItem"> | undefined,
+  key: string = SIDE_BY_SIDE_KEY
 ): boolean {
   try {
-    return storage?.getItem(SIDE_BY_SIDE_KEY) !== "false";
+    return storage?.getItem(key) !== "false";
   } catch {
     return true;
   }
@@ -197,10 +200,11 @@ export function readSideBySide(
 /** Persists the side-by-side preference; storage failures are ignored. */
 export function writeSideBySide(
   storage: Pick<Storage, "setItem"> | undefined,
-  sideBySide: boolean
+  sideBySide: boolean,
+  key: string = SIDE_BY_SIDE_KEY
 ): void {
   try {
-    storage?.setItem(SIDE_BY_SIDE_KEY, String(sideBySide));
+    storage?.setItem(key, String(sideBySide));
   } catch {
     // Storage unavailable/full: the toggle still works for this session.
   }

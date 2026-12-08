@@ -9,6 +9,7 @@ import DrawioEditor from "./drawio-editor/drawio-editor";
 import DbmlEditor from "./dbml-editor/dbml-editor";
 import ProductEditor from "./product-editor/product-editor";
 import GitHistoryEditor from "./git-history/git-history-editor";
+import CompareEditor from "./compare/compare-editor";
 import { VerticalResizeHandle } from "@/components/ui/vertical-resize-handle";
 import { useVerticalSplit } from "./hooks/useVerticalSplit";
 import { useAppSelectorWithParams } from "@/hooks/hooks";
@@ -37,6 +38,7 @@ const DOM_ORDER: readonly EditorModeType[] = [
   "DBML",
   "PRODUCT",
   "HISTORY",
+  "COMPARE",
 ] as const;
 
 const ContentEditor = React.memo(function ContentEditor({
@@ -72,6 +74,17 @@ const ContentEditor = React.memo(function ContentEditor({
     return { flexGrow: paneSizes[view] ?? 1, flexBasis: 0, minWidth: 0 };
   };
 
+  // COMPARE hosts a Monaco diff editor, so mount it lazily: only once this file
+  // has had COMPARE active (or a compare target). It then stays mounted
+  // (sticky, like the other panes) so toggling it keeps its state. The ref is
+  // keyed by file id so switching files in this slot drops it again.
+  const compareMountedFor = useRef<string | undefined>(undefined);
+  if (openFile && (activeViews.includes("COMPARE") || openFile.compareTarget)) {
+    compareMountedFor.current = openFile.id;
+  }
+  const compareMounted =
+    !!openFile && compareMountedFor.current === openFile.id;
+
   const paneContent: Record<EditorModeType, React.ReactNode> = {
     SOURCE: <MonacoEditor editorIdx={editorIdx} />,
     FORM: <EditorFormPanels editorIdx={editorIdx} />,
@@ -81,6 +94,7 @@ const ContentEditor = React.memo(function ContentEditor({
     DBML: <DbmlEditor editorIdx={editorIdx} />,
     PRODUCT: <ProductEditor editorIdx={editorIdx} />,
     HISTORY: <GitHistoryEditor editorIdx={editorIdx} />,
+    COMPARE: compareMounted ? <CompareEditor editorIdx={editorIdx} /> : null,
   };
 
   return (

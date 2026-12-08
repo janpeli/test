@@ -12,6 +12,7 @@ import {
   openRenameModal,
 } from "../GUI-api/modal-api";
 import { openFileById, openFileByIdInOtherView } from "./editor-api";
+import { createCompareCommands } from "./compare-api";
 import { store } from "@/app/store";
 import { selectProjectPath } from "../project-api/project-api.selectors";
 import { toAbsolutePath } from "@/features/Editor/tab-area/tab-context.core";
@@ -85,6 +86,7 @@ export function createNodeContextCommands(
       category: "Open",
       action: () => openFileByIdInOtherView(id),
     },
+    ...createCompareCommands(id),
     ...createCopyPathCommands(id),
     {
       displayName: "Object",
