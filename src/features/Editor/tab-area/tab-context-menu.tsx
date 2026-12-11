@@ -22,6 +22,10 @@ import {
   selectForCompare,
 } from "@/API/editor-api/compare-api";
 import {
+  REVEAL_LABEL,
+  revealInFileManager,
+} from "@/API/project-api/reveal-in-file-manager";
+import {
   baseName,
   canCompareWithSelected,
 } from "@/features/Editor/compare/compare.core";
@@ -105,6 +109,12 @@ function TabContextMenu({
           Compare with Clipboard
         </ContextMenuItem>
         <ContextMenuSeparator />
+        <ContextMenuItem
+          disabled={!folderPath}
+          onSelect={() => revealInFileManager(fileId)}
+        >
+          {REVEAL_LABEL}
+        </ContextMenuItem>
         <ContextMenuItem
           disabled={!folderPath}
           onSelect={() =>

@@ -175,6 +175,12 @@ export type ProjectIpcContract = {
     filePath: string;
     folderPath: string;
   }) => Promise<string>;
+  // Shows a file/folder, selected, in the OS file manager. Returns "" on
+  // success, or an error message (e.g. it no longer exists on disk).
+  showInFileManager: (props: {
+    filePath: string;
+    folderPath: string;
+  }) => Promise<string>;
   getProjectName: (folderPath: string) => Promise<string>;
   getPlugins: (folderPath: string) => Promise<Plugin[]>;
   saveFileContent: (props: SaveFileProps) => Promise<SaveFileResult>;
@@ -263,6 +269,7 @@ export const METHOD_CHANNELS: Record<keyof ProjectIpcContract, string> = {
   getProjectStructure: "get-project-contents",
   getFileContent: "get-file-contents",
   openFileExternally: "open-file-externally",
+  showInFileManager: "show-in-file-manager",
   getProjectName: "get-project-name",
   getPlugins: "get-plugins-contents",
   saveFileContent: "save-file-contents",

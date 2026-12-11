@@ -60,6 +60,24 @@ export async function openFileExternally(props: {
 }
 
 /**
+ * Shows a file or folder, selected, in the OS file manager.
+ * `shell.showItemInFolder` fails silently, so existence is checked first.
+ * @returns An empty string on success, or an error message.
+ */
+export async function showInFileManager(props: {
+  filePath: string;
+  folderPath: string;
+}): Promise<string> {
+  assertAbsoluteCleanPath(props.folderPath);
+  const fileWriter = new FileWriter(props.folderPath);
+  if (!(await fileWriter.exists(props.filePath))) {
+    return `"${props.filePath}" does not exist on disk.`;
+  }
+  shell.showItemInFolder(fileWriter.resolvePath(props.filePath));
+  return "";
+}
+
+/**
  * Reads the project name from a project.yaml file in the specified folder
  * @param folderPath - The path to the folder containing project.yaml
  * @returns Promise resolving to the project name or empty string if not found

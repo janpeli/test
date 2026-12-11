@@ -15,17 +15,28 @@ import { openFileById, openFileByIdInOtherView } from "./editor-api";
 import { createCompareCommands } from "./compare-api";
 import { store } from "@/app/store";
 import { selectProjectPath } from "../project-api/project-api.selectors";
+import {
+  REVEAL_LABEL,
+  revealInFileManager,
+} from "../project-api/reveal-in-file-manager";
 import { toAbsolutePath } from "@/features/Editor/tab-area/tab-context.core";
 
 /**
- * "Copy Path"/"Copy Relative Path" for a tree node. Relative path is omitted
+ * Reveal in the OS file manager plus "Copy Path"/"Copy Relative Path" for a tree
+ * node. Relative path is omitted
  * for the synthetic root (empty id) since it has no relative path of its own;
  * absolute path still resolves there to the project folder itself.
  */
-export function createCopyPathCommands(id: string): Commands {
+export function createPathCommands(id: string): Commands {
   const folderPath = selectProjectPath(store.getState());
   const commands: Commands = [];
   if (folderPath) {
+    commands.push({
+      displayName: REVEAL_LABEL,
+      description: "Show in the OS file manager",
+      category: "Path",
+      action: () => revealInFileManager(id),
+    });
     commands.push({
       displayName: "Copy Path",
       description: "Copy absolute file path",
@@ -53,7 +64,7 @@ export function createCopyPathCommands(id: string): Commands {
  */
 export function createRootContextCommands(id: string): Commands {
   return [
-    ...createCopyPathCommands(id),
+    ...createPathCommands(id),
     {
       displayName: "Folder",
       description: "Create folder",
@@ -87,7 +98,7 @@ export function createNodeContextCommands(
       action: () => openFileByIdInOtherView(id),
     },
     ...createCompareCommands(id),
-    ...createCopyPathCommands(id),
+    ...createPathCommands(id),
     {
       displayName: "Object",
       description: "Create object",
@@ -157,7 +168,7 @@ export function createFolderContextCommands(
   deleteIds: string[] = [id]
 ): Commands {
   const comands: Commands = [
-    ...createCopyPathCommands(id),
+    ...createPathCommands(id),
     {
       displayName: "Object",
       description: "Create object",
