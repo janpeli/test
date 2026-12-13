@@ -13,7 +13,6 @@
     "build-css": "tailwindcss build -i src/styles/globals.css -o public/index.css"
   },
   "dependencies": {
-    "@mermaid-js/layout-elk": "^0.2.2",
     "@resvg/resvg-js": "^2.6.2",
     "@vscode/ripgrep": "1.17.1"
   },
@@ -26,6 +25,7 @@
     "@fontsource/inter": "^5.2.8",
     "@fontsource/jetbrains-mono": "^5.2.8",
     "@hookform/resolvers": "^7.0.12",
+    "@mermaid-js/layout-elk": "^0.2.3",
     "@radix-ui/react-checkbox": "^1.1.2",
     "@radix-ui/react-context-menu": "^2.1.5",
     "@radix-ui/react-dialog": "^1.1.6",
