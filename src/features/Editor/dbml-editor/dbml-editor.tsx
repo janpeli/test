@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, StickyNote, ZoomIn, ZoomOut, Maximize } from "lucide-react";
+import { Grip, Search, StickyNote, ZoomIn, ZoomOut, Maximize } from "lucide-react";
 import { store } from "@/app/store";
 import { useAppSelectorWithParams } from "@/hooks/hooks";
 import {
@@ -30,6 +30,7 @@ import {
   resolvePositions,
 } from "@/lib/dbml/dbml-layout-sync.core";
 import { readDbmlLayout, writeDbmlLayout } from "@/lib/dbml/dbml-layout-store";
+import { readShowGridDots, writeShowGridDots } from "@/lib/dbml/dbml-view-prefs.core";
 import { appendStickyNote, setTableHeaderColor } from "@/lib/dbml/dbml-source-edit.core";
 import { insertObjectIntoDbml } from "@/lib/products/dbml-insert";
 import TableNode from "./table-node";
@@ -372,6 +373,16 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
     }));
   }, [updateLayout, showOnlyPkFk]);
 
+  // App-wide preference (localStorage), not per-file like showOnlyPkFk.
+  const [showGridDots, setShowGridDots] = useState(() =>
+    readShowGridDots(window.localStorage)
+  );
+  const handleToggleGridDots = useCallback(() => {
+    const next = !showGridDots;
+    writeShowGridDots(window.localStorage, next);
+    setShowGridDots(next);
+  }, [showGridDots]);
+
   // Tables belonging to a collapsed group are hidden entirely (and their refs
   // with them — routeRefs skips them).
   const hiddenTableNames = useMemo(() => {
@@ -606,7 +617,9 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
         cursor: "grab",
         userSelect: "none",
         WebkitUserSelect: "none",
-        backgroundImage: GRID_BACKGROUND,
+        // Size/position are still driven by applyTransform; with no image
+        // they're inert.
+        backgroundImage: showGridDots ? GRID_BACKGROUND : "none",
         backgroundSize: `${GRID_SPACING}px ${GRID_SPACING}px`,
       }}
       onDragOver={handleDragOver}
@@ -638,6 +651,16 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
             title="Show only primary/foreign key columns"
           >
             Keys only
+          </Button>
+          <Button
+            variant={showGridDots ? "default" : "outline"}
+            size="sm"
+            className="h-7 w-7 p-0"
+            onClick={handleToggleGridDots}
+            title={showGridDots ? "Hide background dots" : "Show background dots"}
+            aria-pressed={showGridDots}
+          >
+            <Grip className="h-3.5 w-3.5" />
           </Button>
           <Button
             variant="outline"
