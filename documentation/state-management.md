@@ -16,7 +16,8 @@ Redux Toolkit slices, grouped by domain:
 | `mainSidebar` | Sidebar collapsed/expanded state |
 | `modalAPI` | Which modal is open and its context ID |
 | `activeContext` | Currently selected node in the project tree |
-| `statusPanel` | Status panel visibility and content |
+| `statusPanel` | Status panel visibility and content (Output / Error / Terminal tab) |
+| `terminal` | Terminal tabs (renderer keys, titles, active); xterm instances live in `terminal-api.ts` — see [terminal.md](terminal.md) |
 | `themeAPI` | UI theme |
 | `gitAPI` | Read-only git state of the open project (branch, ahead/behind, working-tree status, commits, remotes) for the Repo panel |
 

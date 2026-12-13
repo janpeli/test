@@ -5,9 +5,10 @@ import {
   clearErrorList,
   setActiveList,
   togglePanel,
+  type StatusPanelTab,
 } from "./status-panel.slice";
 
-export const setActivePanel = (list: "Output" | "Error") => {
+export const setActivePanel = (list: StatusPanelTab) => {
   store.dispatch(setActiveList(list));
 };
 

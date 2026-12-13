@@ -17,6 +17,7 @@ import { statusPanelSlice } from "@/API/GUI-api/status-panel.slice";
 import { commandPaletteSlice } from "@/API/GUI-api/command-palette.slice";
 import { clipboardSlice } from "@/API/GUI-api/clipboard.slice";
 import { compareSlice } from "@/API/editor-api/compare.slice";
+import { terminalSlice } from "@/API/terminal-api/terminal.slice";
 
 // ...
 
@@ -40,6 +41,7 @@ export const store = configureStore({
     commandPalette: commandPaletteSlice.reducer,
     clipboard: clipboardSlice.reducer,
     compare: compareSlice.reducer,
+    terminal: terminalSlice.reducer,
   },
 });
 

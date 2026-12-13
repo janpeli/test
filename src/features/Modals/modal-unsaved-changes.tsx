@@ -1,4 +1,8 @@
-import { closeModals, closeWithoutSaving } from "@/API/GUI-api/modal-api";
+import {
+  closeModals,
+  closeWithoutSaving,
+  getWindowCloseReasons,
+} from "@/API/GUI-api/modal-api";
 import { Button } from "@/components/ui/button";
 import {
   DialogClose,
@@ -8,19 +12,31 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { AlertTriangle } from "lucide-react";
+import { useState } from "react";
+import { terminalsText } from "./terminals-text";
 
+// Window close / reload guard (see unsaved-changes-guard.tsx).
 function ModalUnsavedChanges() {
+  // Fixed for this prompt.
+  const [{ unsaved, busyTerminals }] = useState(getWindowCloseReasons);
+  const busy = busyTerminals.length > 0;
+
   return (
     <>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <AlertTriangle className="h-5 w-5 text-destructive" />
-          Unsaved changes
+          {unsaved ? "Unsaved changes" : "Running terminals"}
         </DialogTitle>
-        <DialogDescription>
-          One or more open files have unsaved changes. Closing now will
-          discard them.
-        </DialogDescription>
+        {unsaved && (
+          <DialogDescription>
+            One or more open files have unsaved changes. Closing now will
+            discard them.
+          </DialogDescription>
+        )}
+        {busy && (
+          <DialogDescription>{terminalsText(busyTerminals, "window")}</DialogDescription>
+        )}
       </DialogHeader>
 
       <DialogFooter>
@@ -31,7 +47,7 @@ function ModalUnsavedChanges() {
         </DialogClose>
 
         <Button variant="destructive" onClick={closeWithoutSaving}>
-          Close without saving
+          {unsaved ? "Close without saving" : "Close anyway"}
         </Button>
       </DialogFooter>
     </>

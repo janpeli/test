@@ -5,6 +5,8 @@ import {
   terminalWrite,
   terminalResize,
   terminalKill,
+  terminalBusy,
+  terminalAck,
 } from "./terminal";
 import {
   createFolder,
@@ -110,7 +112,9 @@ type SenderMethod =
   | "terminalCreate"
   | "terminalWrite"
   | "terminalResize"
-  | "terminalKill";
+  | "terminalKill"
+  | "terminalBusy"
+  | "terminalAck";
 type HandlerMap = {
   [K in Exclude<keyof ProjectIpcContract, SenderMethod>]: (
     ...args: Parameters<ProjectIpcContract[K]>
@@ -187,6 +191,8 @@ const senderHandlers: {
   terminalWrite: async (sender, id, data) => terminalWrite(sender, id, data),
   terminalResize: async (sender, id, cols, rows) => terminalResize(sender, id, cols, rows),
   terminalKill: async (sender, id) => terminalKill(sender, id),
+  terminalBusy: (sender) => terminalBusy(sender),
+  terminalAck: async (sender, id, chars) => terminalAck(sender, id, chars),
 };
 
 export default function setupIPCMain() {

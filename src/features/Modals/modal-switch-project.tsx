@@ -1,6 +1,7 @@
 import {
   closeModals,
   discardAndSwitchProject,
+  getLeaveReasons,
   saveAllAndSwitchProject,
 } from "@/API/GUI-api/modal-api";
 import { Button } from "@/components/ui/button";
@@ -13,21 +14,28 @@ import {
 } from "@/components/ui/dialog";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
+import { terminalsText } from "./terminals-text";
 
 function ModalSwitchProject() {
   const [saving, setSaving] = useState(false);
+  // Fixed for this prompt (the modal is keyed per prompt).
+  const [{ unsaved, busyTerminals }] = useState(getLeaveReasons);
+  const busy = busyTerminals.length > 0;
 
   return (
     <>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <AlertTriangle className="h-5 w-5 text-destructive" />
-          Unsaved changes
+          {unsaved ? "Unsaved changes" : "Running terminals"}
         </DialogTitle>
-        <DialogDescription>
-          One or more open files have unsaved changes. Do you want to save them
-          before closing the project?
-        </DialogDescription>
+        {unsaved && (
+          <DialogDescription>
+            One or more open files have unsaved changes. Do you want to save
+            them before closing the project?
+          </DialogDescription>
+        )}
+        {busy && <DialogDescription>{terminalsText(busyTerminals, "project")}</DialogDescription>}
       </DialogHeader>
 
       <DialogFooter>
@@ -42,18 +50,20 @@ function ModalSwitchProject() {
           disabled={saving}
           onClick={discardAndSwitchProject}
         >
-          Don't save
+          {unsaved ? "Don't save" : "Close anyway"}
         </Button>
 
-        <Button
-          disabled={saving}
-          onClick={() => {
-            setSaving(true);
-            void saveAllAndSwitchProject();
-          }}
-        >
-          Save all
-        </Button>
+        {unsaved && (
+          <Button
+            disabled={saving}
+            onClick={() => {
+              setSaving(true);
+              void saveAllAndSwitchProject();
+            }}
+          >
+            Save all
+          </Button>
+        )}
       </DialogFooter>
     </>
   );

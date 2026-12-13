@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { store } from "@/app/store";
 import { eventToChord, parseChord } from "./shortcuts.core";
 import { SHORTCUTS } from "./registry";
+import { isTerminalTarget } from "@/lib/terminal/terminal-chords";
 
 export { runShortcutById } from "./registry";
 
@@ -46,6 +47,12 @@ export function useGlobalShortcuts(): void {
         (s) => s.chord === chord || s.aliasChords?.includes(chord)
       );
       if (!match) return;
+      // In a terminal every key belongs to the shell (Ctrl+B/W/J…), except
+      // terminal chords. On macOS ⌘ chords never reach the pty, so app
+      // shortcuts (⌘S, ⌘P…) without Ctrl keep working there.
+      const macCmdChord = isMac && parts.mod && !parts.ctrl;
+      if (isTerminalTarget(e.target) && !match.allowInTerminal && !macCmdChord)
+        return;
       // Modifier chords inside Monaco are normally handled by Monaco's own
       // keybindings (registered via registerMonacoShortcuts) — skip here to avoid
       // firing twice, unless the shortcut opts out (forceGlobal) because its

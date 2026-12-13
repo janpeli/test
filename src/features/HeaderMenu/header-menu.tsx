@@ -52,6 +52,7 @@ import {
   setActiveMenu,
 } from "@/API/GUI-api/main-sidebar.slice";
 import { toggleCommandPalette } from "@/API/GUI-api/command-palette.slice";
+import { newTerminal, showTerminal } from "@/API/terminal-api/terminal-api";
 import { getShortcut } from "@/lib/shortcuts/registry";
 import { formatChord } from "@/lib/shortcuts/shortcuts.core";
 import { isMac } from "@/lib/shortcuts/use-global-shortcuts";
@@ -249,6 +250,23 @@ function MenubarDemo() {
             Sidebar
             <ShortcutHint id="view.sidebar" />
           </MenubarCheckboxItem>
+        </MenubarContent>
+      </MenubarMenu>
+      <MenubarMenu>
+        <MenubarTrigger className="h-6 px-1.5 text-xs font-normal text-muted-foreground">
+          Terminal
+        </MenubarTrigger>
+        {/* Don't hand focus back to the trigger on close: the terminal just
+            opened takes it. */}
+        <MenubarContent onCloseAutoFocus={(e) => e.preventDefault()}>
+          <MenubarItem className="gap-6" disabled={!projectName} onClick={() => void newTerminal()}>
+            New Terminal
+            <ShortcutHint id="view.newTerminal" />
+          </MenubarItem>
+          <MenubarItem className="gap-6" disabled={!projectName} onClick={() => showTerminal()}>
+            Show Terminal
+            <ShortcutHint id="view.terminal" />
+          </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
     </Menubar>

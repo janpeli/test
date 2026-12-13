@@ -15,6 +15,12 @@ import {
 } from "@/API/editor-api/editor-api.selectors";
 import { openProject, closeProject } from "@/API/project-api/project-api";
 import { toggleStatusPanel } from "@/API/GUI-api/status-panel-api";
+import { newTerminal, toggleTerminal } from "@/API/terminal-api/terminal-api";
+import {
+  NEW_TERMINAL_ALIAS_CHORD,
+  NEW_TERMINAL_CHORD,
+  TOGGLE_TERMINAL_CHORD,
+} from "@/lib/terminal/terminal-chords";
 import { setActiveMenu } from "@/API/GUI-api/main-sidebar.slice";
 import {
   openRenameModal,
@@ -65,6 +71,12 @@ export interface ShortcutDef {
    * of "mod+="), without showing a duplicate entry in the command palette.
    */
   aliasChords?: string[];
+  /**
+   * When true, the shortcut also fires while a terminal has focus. Every
+   * other chord typed in a terminal goes to the shell. Such a chord must also
+   * be in TERMINAL_PASSTHROUGH_CHORDS, so xterm does not consume it first.
+   */
+  allowInTerminal?: boolean;
 }
 
 /** Id of the file open in the currently-active editor pane, if any. */
@@ -174,6 +186,28 @@ const baseShortcuts: ShortcutDef[] = [
     label: "Toggle Status Panel",
     group: "View",
     run: () => toggleStatusPanel(),
+  },
+  {
+    id: "view.terminal",
+    chord: TOGGLE_TERMINAL_CHORD,
+    label: "Toggle Terminal",
+    group: "View",
+    allowInTerminal: true,
+    // Monaco keybindings can't express "`" (keyToKeyCode has no backquote).
+    forceGlobal: true,
+    when: (s) => !!s.projectAPI.folderPath,
+    run: () => toggleTerminal(),
+  },
+  {
+    id: "view.newTerminal",
+    chord: NEW_TERMINAL_CHORD,
+    aliasChords: [NEW_TERMINAL_ALIAS_CHORD],
+    label: "New Terminal",
+    group: "View",
+    allowInTerminal: true,
+    forceGlobal: true,
+    when: (s) => !!s.projectAPI.folderPath,
+    run: () => void newTerminal(),
   },
   {
     id: "editor.undo",

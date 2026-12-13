@@ -16,6 +16,7 @@ import { confirmLeaveProject } from "../GUI-api/modal-api";
 import { addErrorMessage, addOutputMessage } from "../GUI-api/status-panel-api";
 import { clearGitInfo } from "../git-api/git-api";
 import { clearSearch } from "../search-api/search-api";
+import { busyTerminals, closeAllTerminals } from "../terminal-api/terminal-api";
 import {
   forgetLastProject,
   getLastProject,
@@ -77,7 +78,9 @@ export const openProject = async (
 
       if (store.getState().projectAPI.folderPath !== selectedFolder) {
         // Still the old project here, so saving writes into its folder.
-        const leave = await confirmLeaveProject();
+        const busy = await busyTerminals();
+        if (!isCurrent()) return;
+        const leave = await confirmLeaveProject(busy);
         if (!isCurrent()) return;
         if (!leave) {
           store.dispatch(setLoading(false));
@@ -88,8 +91,11 @@ export const openProject = async (
       // Committed: from here on this is the project, and any older open still
       // loading is superseded.
       committedRequest = request;
-      if (store.getState().projectAPI.folderPath !== selectedFolder)
+      if (store.getState().projectAPI.folderPath !== selectedFolder) {
         clearGitInfo();
+        // Shells run in the old project's folder.
+        closeAllTerminals();
+      }
       // A previous project's search state (query, result ids) is relative to
       // the old folder; switching projects goes through here without
       // closeProject, and this also invalidates in-flight searches.
@@ -143,7 +149,7 @@ export const restoreLastProject = async () => {
  */
 export const closeProject = async (): Promise<boolean> => {
   const request = ++requestSeq;
-  if (!(await confirmLeaveProject())) return false;
+  if (!(await confirmLeaveProject(await busyTerminals()))) return false;
   // A newer request committed while the user was asked.
   if (committedRequest > request) return false;
   committedRequest = request;
@@ -154,6 +160,7 @@ export const closeProject = async (): Promise<boolean> => {
   store.dispatch(clearActiveContext());
   clearGitInfo();
   clearSearch();
+  closeAllTerminals();
   addOutputMessage(`Project closed: ${projectName}`);
   return true;
 };

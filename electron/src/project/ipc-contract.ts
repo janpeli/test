@@ -244,6 +244,12 @@ export type ProjectIpcContract = {
   terminalWrite: (id: number, data: string) => Promise<void>;
   terminalResize: (id: number, cols: number, rows: number) => Promise<void>;
   terminalKill: (id: number) => Promise<void>;
+  // Foreground process names of this window's terminals that are running
+  // something besides the idle shell (every live session on Windows).
+  terminalBusy: () => Promise<string[]>;
+  // Flow control: the renderer has parsed `chars` more of session `id`'s
+  // output (main pauses a pty with too much unacknowledged output).
+  terminalAck: (id: number, chars: number) => Promise<void>;
   // Local branches with upstream info (read-only).
   gitListBranches: (folderPath: string) => Promise<GitBranch[]>;
   // Git write operations (./git-write.ts). Paths are project-relative file
@@ -315,6 +321,8 @@ export const METHOD_CHANNELS: Record<keyof ProjectIpcContract, string> = {
   terminalWrite: "terminal-write",
   terminalResize: "terminal-resize",
   terminalKill: "terminal-kill",
+  terminalBusy: "terminal-busy",
+  terminalAck: "terminal-ack",
   gitListBranches: "git-list-branches",
   gitStageFiles: "git-stage-files",
   gitUnstageFiles: "git-unstage-files",
@@ -343,8 +351,11 @@ export type ProjectEventContract = {
   onGitChanged: (cb: () => void) => () => void;
   // Batched pty output for terminal session `id`.
   onTerminalData: (cb: (id: number, data: string) => void) => () => void;
-  // The shell of session `id` exited (the session is gone).
-  onTerminalExit: (cb: (id: number, exitCode: number) => void) => () => void;
+  // The shell of session `id` exited (the session is gone). `signal` is the
+  // killing signal on Unix (exitCode is then 0), else 0.
+  onTerminalExit: (
+    cb: (id: number, exitCode: number, signal: number) => void
+  ) => () => void;
 };
 
 export const EVENT_CHANNELS: Record<keyof ProjectEventContract, string> = {

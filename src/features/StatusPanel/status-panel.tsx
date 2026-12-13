@@ -7,6 +7,7 @@ import { ResizeHandle } from "./components/resize-handle";
 import { PanelContent } from "./components/panel-content";
 import { useResizePanel } from "./hooks/useResizePanel";
 import { TabNavigation } from "./components/tab-navigation";
+import { cn } from "@/lib/utils";
 
 export default function StatusPanel() {
   const showPanel = useAppSelector(selectShowStatusPanel);
@@ -18,12 +19,14 @@ export default function StatusPanel() {
     handleKeyboardResize,
   } = useResizePanel(500);
 
-  if (!showPanel) return null;
-
+  // Hidden rather than unmounted, so open terminals keep their state.
   return (
     <div
       ref={panelRef}
-      className="bg-background border-t border-border flex flex-col"
+      className={cn(
+        "bg-background border-t border-border flex flex-col",
+        !showPanel && "hidden"
+      )}
       style={{ height: `${panelHeight}px` }}
       role="region"
       aria-label="Status panel"

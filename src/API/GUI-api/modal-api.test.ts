@@ -39,6 +39,7 @@ import { openModal } from "./modal.slice";
 import {
   closeModals,
   confirmLeaveProject,
+  getLeaveReasons,
   discardAndSwitchProject,
   openCloseUnsavedModal,
   openFileConflictModal,
@@ -60,6 +61,15 @@ it("does not ask without unsaved changes", async () => {
   vi.mocked(hasUnsavedChanges).mockReturnValue(false);
   expect(await confirmLeaveProject()).toBe(true);
   expect(modal().isOpen).toBe(false);
+});
+
+it("asks about running terminals even without unsaved changes", async () => {
+  vi.mocked(hasUnsavedChanges).mockReturnValue(false);
+  const leave = confirmLeaveProject(["claude"]);
+  expect(modal()).toMatchObject({ isOpen: true, type: "switch-project" });
+  expect(getLeaveReasons()).toEqual({ unsaved: false, busyTerminals: ["claude"] });
+  discardAndSwitchProject();
+  expect(await leave).toBe(true);
 });
 
 it("dismissing the modal cancels", async () => {

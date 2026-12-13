@@ -223,7 +223,20 @@ let allowWindowClose = false;
 
 export const canCloseWindow = () => allowWindowClose;
 
-export const openUnsavedChangesModal = async () => {
+// What the open window-close (unsaved-changes) modal is about.
+let windowCloseReasons: { unsaved: boolean; busyTerminals: string[] } = {
+  unsaved: false,
+  busyTerminals: [],
+};
+export const getWindowCloseReasons = () => windowCloseReasons;
+
+export const openUnsavedChangesModal = async (
+  reasons: { unsaved: boolean; busyTerminals: string[] } = {
+    unsaved: true,
+    busyTerminals: [],
+  }
+) => {
+  windowCloseReasons = reasons;
   store.dispatch(openModal({ type: "unsaved-changes", id: "" }));
 };
 
@@ -313,6 +326,12 @@ type LeavePrompt = {
 };
 let leavePrompt: LeavePrompt | null = null;
 let promptCount = 0;
+// What the open switch-project modal is about (read by the modal).
+let leaveReasons: { unsaved: boolean; busyTerminals: string[] } = {
+  unsaved: false,
+  busyTerminals: [],
+};
+export const getLeaveReasons = () => leaveReasons;
 
 // Waiting for the user to resolve a file conflict hit by Save all. Called with
 // true once the file was overwritten, false when the conflict was cancelled.
@@ -325,8 +344,9 @@ const takeConflictWaiter = () => {
 
 /**
  * Asks what to do with unsaved edits before the open project is closed or
- * replaced by another (Save all / Don't save / Cancel). Resolves true when it
- * may go.
+ * replaced by another (Save all / Don't save / Cancel), and warns about
+ * `busyTerminals` (programs still running in its terminals, which leaving
+ * kills). Resolves true when it may go.
  * Refused (false, with a message) while another such flow is in progress:
  * the user finishes that one first.
  * The modal going away any other way than its buttons (Escape, replaced by
@@ -334,7 +354,9 @@ const takeConflictWaiter = () => {
  * once it is resolved by Overwrite, the remaining files are saved and the
  * project is left; cancelling it cancels.
  */
-export const confirmLeaveProject = (): Promise<boolean> => {
+export const confirmLeaveProject = (
+  busyTerminals: string[] = []
+): Promise<boolean> => {
   const { isOpen, type } = store.getState().modalAPI;
   if (leavePrompt || conflictWaiter || (isOpen && BUSY_MODALS.has(type))) {
     addErrorMessage(
@@ -343,7 +365,9 @@ export const confirmLeaveProject = (): Promise<boolean> => {
     );
     return Promise.resolve(false);
   }
-  if (!hasUnsavedChanges()) return Promise.resolve(true);
+  const unsaved = hasUnsavedChanges();
+  if (!unsaved && busyTerminals.length === 0) return Promise.resolve(true);
+  leaveReasons = { unsaved, busyTerminals };
   return new Promise((resolve) => {
     store.dispatch(
       openModal({ type: SWITCH_PROJECT, id: String(++promptCount) })

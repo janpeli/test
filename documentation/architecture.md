@@ -16,7 +16,7 @@
 
 Main process registers handlers in `setupIPCMain()` using `ipcMain.handle(channel, handler)` — handlers return a value or Promise directly. The context bridge (`electron/src/context-bridges/`) wraps these as `window.project.*` calls on the renderer side.
 
-**Push events (main → renderer)** are declared in `EVENT_CHANNELS` (`ipc-contract.ts`, typed by `ProjectEventContract`; `window.project` is `ProjectApi = ProjectIpcContract & ProjectEventContract`). The preload exposes each as `window.project.onX(cb) => unsubscribe` (`ipcRenderer.on`/`removeListener`); main emits with `webContents.send(EVENT_CHANNELS.onX)`. Methods that need the calling window (`watchGitRepo`/`unwatchGitRepo`) are in `senderHandlers` in `electron/src/project/index.ts`, which receive `event.sender` as first arg and are still contract-typed.
+**Push events (main → renderer)** are declared in `EVENT_CHANNELS` (`ipc-contract.ts`, typed by `ProjectEventContract`; `window.project` is `ProjectApi = ProjectIpcContract & ProjectEventContract`). The preload exposes each as `window.project.onX(cb) => unsubscribe` (`ipcRenderer.on`/`removeListener`); main emits with `webContents.send(EVENT_CHANNELS.onX)`. Events may carry payload arguments (the preload forwards them, dropping the `IpcRendererEvent`). Methods that need the calling window (`watchGitRepo`/`unwatchGitRepo`, `terminal*`) are in `senderHandlers` in `electron/src/project/index.ts`, which receive `event.sender` as first arg and are still contract-typed.
 
 ## File Lifecycle
 

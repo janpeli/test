@@ -1186,6 +1186,14 @@ button, [role="button"], [role="tab"], [role="menuitem"],
   margin-left: auto;
 }
 
+.mr-0 {
+  margin-right: 0px;
+}
+
+.mr-0\.5 {
+  margin-right: 0.125rem;
+}
+
 .mr-1 {
   margin-right: 0.25rem;
 }
@@ -1964,6 +1972,10 @@ button, [role="button"], [role="tab"], [role="menuitem"],
 
 .gap-5 {
   gap: 1.25rem;
+}
+
+.gap-6 {
+  gap: 1.5rem;
 }
 
 .gap-x-4 {

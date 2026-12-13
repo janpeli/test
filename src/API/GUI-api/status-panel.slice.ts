@@ -2,13 +2,14 @@ import { RootState } from "@/app/store";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 type ErrorListMessage = { type: "info" | "warning" | "error"; message: string };
+export type StatusPanelTab = "Output" | "Error" | "Terminal";
 
 // Define a type for the slice state
 interface StatusPanelState {
   showPanel: boolean;
   outputList: string[];
   errorList: ErrorListMessage[];
-  activeList: "Output" | "Error";
+  activeList: StatusPanelTab;
 }
 
 // Define the initial state using that type
@@ -26,6 +27,9 @@ export const statusPanelSlice = createSlice({
   reducers: {
     togglePanel: (state) => {
       state.showPanel = !state.showPanel;
+    },
+    setPanelVisible: (state, action: PayloadAction<boolean>) => {
+      state.showPanel = action.payload;
     },
     // Use the PayloadAction type to declare the contents of `action.payload`
     addErrorListMessage: (state, action: PayloadAction<ErrorListMessage>) => {
@@ -45,7 +49,7 @@ export const statusPanelSlice = createSlice({
     clearErrorList: (state) => {
       state.errorList = [];
     },
-    setActiveList: (state, action: PayloadAction<"Output" | "Error">) => {
+    setActiveList: (state, action: PayloadAction<StatusPanelTab>) => {
       state.activeList = action.payload;
     },
   },
@@ -58,6 +62,7 @@ export const {
   clearPanel,
   clearErrorList,
   setActiveList,
+  setPanelVisible,
 } = statusPanelSlice.actions;
 
 export const selectShowStatusPanel = (state: RootState) =>
