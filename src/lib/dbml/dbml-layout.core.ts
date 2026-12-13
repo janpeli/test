@@ -665,6 +665,51 @@ export function describeRef(ref: DbmlRef): string {
 
 export const GROUP_PADDING = 16;
 export const GROUP_HEADER_HEIGHT = 22;
+/** Group box fill: the group color at this alpha, so it reads in both themes. */
+export const GROUP_FILL_ALPHA = 0.08;
+
+// Mid-tone hues (Tailwind 500s) that stay legible as a solid header band and
+// as a faint tint on both the light and dark canvas.
+export const GROUP_PALETTE = [
+  "#3b82f6", // blue
+  "#8b5cf6", // violet
+  "#10b981", // emerald
+  "#f59e0b", // amber
+  "#f43f5e", // rose
+  "#06b6d4", // cyan
+  "#f97316", // orange
+  "#ec4899", // pink
+  "#14b8a6", // teal
+  "#6366f1", // indigo
+  "#84cc16", // lime
+] as const;
+
+/**
+ * The color a group is drawn in: its own `[color: …]` setting when that's a
+ * valid hex, otherwise a palette color picked by hashing the name — stable
+ * across sessions and renames of OTHER groups, and never written to source.
+ */
+export function groupColor(group: { name: string; color?: string | null }): string {
+  if (group.color && contrastTextColor(group.color) !== null) return group.color;
+  // FNV-1a — cheap, well-spread for short identifiers.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < group.name.length; i++) {
+    h ^= group.name.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return GROUP_PALETTE[(h >>> 0) % GROUP_PALETTE.length]!;
+}
+
+/** `#rgb`/`#rrggbb` → `rgba(r, g, b, alpha)`; `null` for anything else. */
+export function hexToRgba(hex: string, alpha: number): string | null {
+  const clean = hex.replace(/^#/, "");
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 /**
  * Bounding box (padded, with room for a label header) around each TableGroup's

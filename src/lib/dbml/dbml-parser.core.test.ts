@@ -35,6 +35,17 @@ Table posts {
     });
   });
 
+  it("captures a TableGroup's [color: ...] setting", () => {
+    const { schema } = parseDbml(`
+Table a { id int }
+Table b { id int }
+TableGroup g1 [color: #3498DB] { a }
+TableGroup g2 { b }
+`);
+    expect(schema?.groups.find((g) => g.name === "g1")?.color).toBe("#3498DB");
+    expect(schema?.groups.find((g) => g.name === "g2")?.color).toBeNull();
+  });
+
   it("captures headerColor from a table's [headercolor: ...] setting", () => {
     const { schema } = parseDbml(`
 Table users [headercolor: #3498DB] {
@@ -58,7 +69,7 @@ TableGroup content {
 }
 `);
 
-    expect(schema?.groups).toEqual([{ name: "content", tables: ["public.posts"], note: null }]);
+    expect(schema?.groups).toEqual([{ name: "content", tables: ["public.posts"], note: null, color: null }]);
     expect(schema?.tables.find((t) => t.tableName === "posts")?.groupName).toBe("content");
     expect(schema?.tables.find((t) => t.tableName === "users")?.groupName).toBeNull();
   });

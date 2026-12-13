@@ -13,6 +13,7 @@ import { EMPTY_DBML_SCHEMA, parseDbml, fkColumnsByTable } from "@/lib/dbml/dbml-
 import {
   computeContentBounds,
   computeGroupBounds,
+  groupColor,
   describeRef,
   highlightFor,
   hasNoteBox,
@@ -31,7 +32,11 @@ import {
 } from "@/lib/dbml/dbml-layout-sync.core";
 import { readDbmlLayout, writeDbmlLayout } from "@/lib/dbml/dbml-layout-store";
 import { readShowGridDots, writeShowGridDots } from "@/lib/dbml/dbml-view-prefs.core";
-import { appendStickyNote, setTableHeaderColor } from "@/lib/dbml/dbml-source-edit.core";
+import {
+  appendStickyNote,
+  setTableGroupColor,
+  setTableHeaderColor,
+} from "@/lib/dbml/dbml-source-edit.core";
 import { insertObjectIntoDbml } from "@/lib/products/dbml-insert";
 import TableNode from "./table-node";
 import EdgeLayer from "./edge-layer";
@@ -365,6 +370,30 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
     [fileId, schema, content]
   );
 
+  // Shown when a diagram edit couldn't be written into the source (e.g. the
+  // group header wasn't found), so the change doesn't just silently revert.
+  const [editNotice, setEditNotice] = useState<string | null>(null);
+  useEffect(() => setEditNotice(null), [fileId]);
+
+  // Same reasoning as headercolor: TableGroup `[color: ...]` is real DBML.
+  const handleGroupColorChange = useCallback(
+    (groupName: string, color: string) => {
+      if (!fileId) return;
+      const nextContent = setTableGroupColor(content ?? "", groupName, color);
+      if (nextContent === null) {
+        setEditNotice(
+          `Couldn't set the color of group "${groupName}": its TableGroup header wasn't found in the source.`
+        );
+        return;
+      }
+      setEditNotice(null);
+      if (nextContent !== content) {
+        store.dispatch(setFileContent({ fileId, content: nextContent }));
+      }
+    },
+    [fileId, content]
+  );
+
   const showOnlyPkFk = layout.viewSettings?.showOnlyPkFk ?? false;
   const handleToggleShowOnlyPkFk = useCallback(() => {
     updateLayout((prev) => ({
@@ -681,6 +710,15 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
             {error.message}
           </p>
         )}
+        {editNotice && (
+          <p
+            className="cursor-pointer rounded-md bg-destructive/10 px-2 py-1 text-[11px] text-destructive"
+            title="Click to dismiss"
+            onClick={() => setEditNotice(null)}
+          >
+            {editNotice}
+          </p>
+        )}
       </div>
 
       <div ref={transformRef} style={{ transformOrigin: "0 0", position: "relative" }}>
@@ -704,6 +742,7 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
             <GroupBox
               key={group.name}
               name={group.name}
+              color={groupColor(group)}
               bounds={groupBox}
               collapsed={layout.groups?.[group.name]?.collapsed ?? false}
               tableCount={group.tables.length}
@@ -711,6 +750,7 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
               onToggleCollapse={handleToggleGroupCollapse}
               onDragMove={handleGroupDragMove}
               onDragEnd={handleGroupDragEnd}
+              onColorChange={handleGroupColorChange}
             />
           );
         })}

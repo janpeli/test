@@ -43,6 +43,10 @@ export interface DbmlTableGroup {
   name: string;
   tables: QualifiedName[];
   note?: string | null;
+  // From the group's own `[color: #RRGGBB]` setting, if any. The diagram
+  // falls back to a name-hashed palette color (see groupColor in
+  // dbml-layout.core.ts) — that fallback is never written back to the source.
+  color?: string | null;
 }
 
 /**
@@ -150,6 +154,7 @@ interface ExportedRef {
 interface ExportedTableGroup {
   name: string;
   note?: string | null;
+  color?: string | null;
   tables: Array<{ schemaName: string | null; tableName: string }>;
 }
 
@@ -209,7 +214,12 @@ function mapExportedToSchema(db: ExportedDatabase): DbmlSchema {
         tableToGroup.set(q, g.name);
       }
       members.sort();
-      groups.push({ name: unquote(g.name), tables: members, note: g.note ?? null });
+      groups.push({
+        name: unquote(g.name),
+        tables: members,
+        note: g.note ?? null,
+        color: g.color || null,
+      });
     }
   }
 

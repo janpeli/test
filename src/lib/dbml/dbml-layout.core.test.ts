@@ -4,6 +4,9 @@ import {
   columnAnchorY,
   computeContentBounds,
   computeGroupBounds,
+  GROUP_PALETTE,
+  groupColor,
+  hexToRgba,
   computeRefEdge,
   defaultNoteSize,
   NOTE_DEFAULT_WIDTH,
@@ -690,5 +693,35 @@ describe("sticky notes", () => {
     const lines = noteTextLines("word ".repeat(40).trim(), 100);
     expect(lines.length).toBeGreaterThan(1);
     for (const l of lines) expect(l.text.length).toBeLessThanOrEqual(20);
+  });
+});
+
+describe("groupColor", () => {
+  it("uses the group's own valid color", () => {
+    expect(groupColor({ name: "core", color: "#123456" })).toBe("#123456");
+  });
+
+  it("falls back to a stable palette color when unset or invalid", () => {
+    const a = groupColor({ name: "core" });
+    expect(GROUP_PALETTE).toContain(a);
+    expect(groupColor({ name: "core", color: null })).toBe(a);
+    expect(groupColor({ name: "core", color: "red" })).toBe(a);
+  });
+
+  it("spreads different names across the palette", () => {
+    const names = ["auth", "billing", "core", "catalog", "orders", "users", "audit", "sync"];
+    const colors = new Set(names.map((name) => groupColor({ name })));
+    expect(colors.size).toBeGreaterThan(3);
+  });
+});
+
+describe("hexToRgba", () => {
+  it("converts short and long hex", () => {
+    expect(hexToRgba("#fff", 0.5)).toBe("rgba(255, 255, 255, 0.5)");
+    expect(hexToRgba("#3b82f6", 0.08)).toBe("rgba(59, 130, 246, 0.08)");
+  });
+
+  it("returns null for non-hex input", () => {
+    expect(hexToRgba("blue", 1)).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ import {
   renderDbmlDiagramSvg,
   stripDbmlExtension,
 } from "./dbml-export.core";
-import { autoLayoutTables, computeContentBounds, computeGroupBounds } from "./dbml-layout.core";
+import { autoLayoutTables, computeContentBounds, computeGroupBounds, groupColor } from "./dbml-layout.core";
 import { fkColumnsByTable, type DbmlSchema } from "./dbml-parser.core";
 
 function schemaWithRef(): DbmlSchema {
@@ -112,8 +112,19 @@ describe("renderDbmlDiagramSvg", () => {
   });
 
   it("renders a group box for schema groups", () => {
-    const svg = render(schemaWithRef());
-    expect(svg).toContain(">CORE<");
+    const schema = schemaWithRef();
+    const svg = render(schema);
+    expect(svg).toContain(">core<");
+    // Name-hashed fallback color on border + band; table count badge.
+    const color = groupColor(schema.groups[0]!);
+    expect(svg).toContain(`stroke="${color}"`);
+    expect(svg).toContain(">2</text>");
+  });
+
+  it("uses a group's own color when set", () => {
+    const schema = schemaWithRef();
+    schema.groups[0]!.color = "#123456";
+    expect(render(schema)).toContain('fill="#123456"');
   });
 
   it("hides non-key columns when showOnlyPkFk is set", () => {
@@ -157,7 +168,8 @@ describe("renderDbmlDiagramSvg", () => {
       palette: DBML_DARK_PALETTE,
     });
     expect(svg).not.toContain(">users<");
-    expect(svg).toContain("CORE (2)");
+    expect(svg).toContain(">core<");
+    expect(svg).toContain(">2</text>");
   });
 });
 

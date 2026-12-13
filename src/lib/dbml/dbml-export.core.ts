@@ -18,7 +18,9 @@ import {
   TABLE_HEADER_HEIGHT,
   TABLE_ROW_HEIGHT,
   TABLE_WIDTH,
+  GROUP_FILL_ALPHA,
   GROUP_HEADER_HEIGHT,
+  groupColor,
   NOTE_COLORS,
   NOTE_HEADER_HEIGHT,
   noteTextLines,
@@ -180,22 +182,45 @@ export function renderDbmlDiagramSvg(params: RenderDbmlDiagramSvgParams): string
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${width}" height="${height}" font-family="${DBML_EXPORT_FONT_FAMILY}, sans-serif" font-size="11">`
   );
 
-  // Groups — drawn behind tables, dashed box + uppercase label (group-box.tsx).
+  // Groups — drawn behind tables (group-box.tsx): 2px border + faint tint in
+  // the group color, solid full-width header band with name and table count.
+  // A collapsed group is just the header band.
   for (const group of schema.groups) {
     const gb = groupBounds[group.name];
     if (!gb) continue;
     const collapsed = collapsedGroupNames.has(group.name);
     const w = collapsed ? TABLE_WIDTH : gb.width;
     const h = collapsed ? GROUP_HEADER_HEIGHT : gb.height;
+    const color = groupColor(group);
+    const text = contrastTextColor(color) ?? "#ffffff";
+    const H = GROUP_HEADER_HEIGHT;
+    const r = 8;
+    if (!collapsed) {
+      parts.push(
+        `<rect x="${gb.minX + 1}" y="${gb.minY + 1}" width="${w - 2}" height="${h - 2}" rx="${r - 1}" fill="${color}" fill-opacity="${GROUP_FILL_ALPHA}" stroke="${color}" stroke-width="2"/>`
+      );
+      // Header band: rounded top corners only.
+      parts.push(
+        `<path d="M${gb.minX} ${gb.minY + H} V${gb.minY + r} Q${gb.minX} ${gb.minY} ${gb.minX + r} ${gb.minY} H${gb.minX + w - r} Q${gb.minX + w} ${gb.minY} ${gb.minX + w} ${gb.minY + r} V${gb.minY + H} Z" fill="${color}"/>`
+      );
+    } else {
+      parts.push(
+        `<rect x="${gb.minX}" y="${gb.minY}" width="${w}" height="${h}" rx="${r}" fill="${color}"/>`
+      );
+    }
+    const count = String(group.tables.length);
+    const badgeW = 8 + count.length * 6;
+    const badgeX = gb.minX + w - 8 - badgeW;
     parts.push(
-      `<rect x="${gb.minX}" y="${gb.minY}" width="${w}" height="${h}" rx="8" fill="${palette.card}" fill-opacity="0.2" stroke="${palette.mutedForeground}" stroke-opacity="0.4" stroke-dasharray="4 3"/>`
+      `<text x="${gb.minX + 8}" y="${gb.minY + H / 2}" font-weight="600" fill="${text}" dominant-baseline="central">${escapeXml(truncate(group.name, badgeX - gb.minX - 14))}</text>`
     );
-    const label = collapsed ? `${group.name} (${group.tables.length})` : group.name;
     parts.push(
-      `<text x="${gb.minX + 8}" y="${gb.minY + 11}" font-size="10" font-weight="600" letter-spacing="0.5" fill="${palette.mutedForeground}" dominant-baseline="central">${escapeXml(label.toUpperCase())}</text>`
+      `<rect x="${badgeX}" y="${gb.minY + 3}" width="${badgeW}" height="${H - 6}" rx="${(H - 6) / 2}" fill="${text}" fill-opacity="0.2"/>`
+    );
+    parts.push(
+      `<text x="${badgeX + badgeW / 2}" y="${gb.minY + H / 2}" font-size="10" fill="${text}" text-anchor="middle" dominant-baseline="central">${count}</text>`
     );
   }
-
 
   // Sticky notes — after groups, before tables (same DOM order as
   // dbml-editor.tsx). Markdown is flattened to plain lines (noteTextLines)
