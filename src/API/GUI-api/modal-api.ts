@@ -18,6 +18,7 @@ import {
   advancePendingClose,
   clearPendingClose,
   closeFile,
+  hasUnsavedChanges,
   overwriteEditedFile,
   saveEditedFile,
 } from "../editor-api/editor-api";
@@ -29,6 +30,9 @@ import { CanvasSuffixKind } from "@/lib/canvas/canvas-suffix-options";
 // Harmless for every other modal type (the queue is empty outside bulk close).
 export const closeModals = () => {
   clearPendingClose();
+  // Dismissing a conflict that Save all is waiting on cancels the switch.
+  if (store.getState().modalAPI.type === "file-conflict")
+    takeConflictWaiter()?.(false);
   store.dispatch(closeModal());
 };
 
@@ -237,8 +241,10 @@ export const openFileConflictModal = (fileId: string) => {
 
 export const overwriteFromConflictModal = async () => {
   const { id } = store.getState().modalAPI;
+  const waiter = takeConflictWaiter();
   closeModals();
-  if (id) await overwriteEditedFile(id);
+  const saved = id ? await overwriteEditedFile(id) : false;
+  waiter?.(saved);
 };
 
 // Shown by requestCloseFile when closing a file with unsaved edits. The modal
@@ -284,4 +290,117 @@ export const saveAndCloseFile = async () => {
 export const cancelCloseFile = () => {
   clearPendingClose();
   closeModals();
+};
+
+// --- Closing / switching projects with unsaved edits ------------------------------------
+
+const SWITCH_PROJECT = "switch-project";
+// Modals that belong to a flow still in progress (a queued bulk close, a save
+// waiting on a conflict, the window close prompt, another switch). Closing or
+// switching the project over one of them would leave that flow half done.
+const BUSY_MODALS: ReadonlySet<string> = new Set([
+  SWITCH_PROJECT,
+  "close-unsaved",
+  "file-conflict",
+  "unsaved-changes",
+]);
+
+type LeavePrompt = {
+  settle: (leave: boolean) => void;
+  // "prompt": the modal is showing and its going away means Cancel.
+  // "saving": Save all owns the outcome (a conflict may take the modal over).
+  phase: "prompt" | "saving";
+};
+let leavePrompt: LeavePrompt | null = null;
+let promptCount = 0;
+
+// Waiting for the user to resolve a file conflict hit by Save all. Called with
+// true once the file was overwritten, false when the conflict was cancelled.
+let conflictWaiter: ((saved: boolean) => void) | null = null;
+const takeConflictWaiter = () => {
+  const waiter = conflictWaiter;
+  conflictWaiter = null;
+  return waiter;
+};
+
+/**
+ * Asks what to do with unsaved edits before the open project is closed or
+ * replaced by another (Save all / Don't save / Cancel). Resolves true when it
+ * may go.
+ * Refused (false, with a message) while another such flow is in progress:
+ * the user finishes that one first.
+ * The modal going away any other way than its buttons (Escape, replaced by
+ * another modal) counts as Cancel. A file conflict during Save all does not:
+ * once it is resolved by Overwrite, the remaining files are saved and the
+ * project is left; cancelling it cancels.
+ */
+export const confirmLeaveProject = (): Promise<boolean> => {
+  const { isOpen, type } = store.getState().modalAPI;
+  if (leavePrompt || conflictWaiter || (isOpen && BUSY_MODALS.has(type))) {
+    addErrorMessage(
+      "Finish the open dialog before closing or switching the project.",
+      "warning"
+    );
+    return Promise.resolve(false);
+  }
+  if (!hasUnsavedChanges()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    store.dispatch(
+      openModal({ type: SWITCH_PROJECT, id: String(++promptCount) })
+    );
+    const unsubscribe = store.subscribe(() => {
+      if (prompt.phase !== "prompt") return;
+      const { isOpen, type } = store.getState().modalAPI;
+      if (!isOpen || type !== SWITCH_PROJECT) prompt.settle(false);
+    });
+    const prompt: LeavePrompt = {
+      phase: "prompt",
+      settle: (leave) => {
+        if (leavePrompt !== prompt) return;
+        leavePrompt = null;
+        unsubscribe();
+        resolve(leave);
+      },
+    };
+    leavePrompt = prompt;
+  });
+};
+
+export const discardAndSwitchProject = () => {
+  leavePrompt?.settle(true);
+  closeModals();
+};
+
+export const saveAllAndSwitchProject = async () => {
+  const prompt = leavePrompt;
+  if (!prompt || prompt.phase !== "prompt") return;
+  prompt.phase = "saving";
+  const dirty = store
+    .getState()
+    .editorAPI.editors.flatMap((ed) => ed.editedFiles)
+    .filter((f) => f.isDirty);
+  let ok = true;
+  try {
+    for (const [i, file] of dirty.entries()) {
+      ok = await saveEditedFile(file.id);
+      if (ok) continue;
+      const { isOpen, type, id } = store.getState().modalAPI;
+      if (!(isOpen && type === "file-conflict" && id === file.id)) break;
+      // The conflict modal took over; carry on once the user resolves it.
+      ok = await new Promise<boolean>((resolve) => (conflictWaiter = resolve));
+      if (!ok) {
+        const left = dirty.length - i;
+        addErrorMessage(
+          `Project was not closed: ${left} file${left === 1 ? "" : "s"} still unsaved.`,
+          "warning"
+        );
+        break;
+      }
+    }
+  } catch (error) {
+    ok = false;
+    addErrorMessage((error as Error).message, "error");
+  }
+  prompt.settle(ok);
+  if (store.getState().modalAPI.type === SWITCH_PROJECT) closeModals();
 };

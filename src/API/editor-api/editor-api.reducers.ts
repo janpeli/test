@@ -12,6 +12,7 @@ import {
 import { focusView, switchToView } from "@/lib/pane-layout.core";
 import type { CompareTarget } from "@/features/Editor/compare/compare.core";
 import { rewriteIdOnRename } from "./compare-paths.core";
+import { mergeEditors } from "./open-tabs.core";
 
 //HELPER FUNCTIONS
 function createEditor(): EditorState {
@@ -285,6 +286,23 @@ const reducers = {
     Object.entries(initialState).forEach(([key, value]) => {
       state[key as keyof EditorApiState] = value;
     });
+  },
+  // Adds the editors remembered from the last session to any already open.
+  restoreEditors: (
+    state: EditorApiState,
+    action: PayloadAction<{ editors: EditorState[]; activeEditorIdx?: number }>
+  ) => {
+    const merged = mergeEditors(state, action.payload);
+    state.editors = merged.editors;
+    // Every restored pane goes on the MRU stack, below the ones already used:
+    // closing the active pane must have a pane to fall back to.
+    const used = new Set(state.openEditorHistory);
+    state.openEditorHistory = [
+      ...merged.editors.map((ed) => ed.editorIdx).filter((idx) => !used.has(idx)),
+      ...state.openEditorHistory,
+    ];
+    if (merged.activeEditorIdx !== undefined)
+      setEditorActive(state, merged.activeEditorIdx);
   },
   toggleFileActiveView: (
     state: EditorApiState,

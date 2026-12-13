@@ -110,6 +110,7 @@ export const {
   reorderEditedFile,
   reorderEditedFileThisLast,
   closeEditor,
+  restoreEditors,
   addEditedFileInOtherView,
   toggleFileActiveView,
   switchFileActiveView,

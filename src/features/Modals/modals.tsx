@@ -15,11 +15,12 @@ import ModalRename from "./modal-rename";
 import ModalDeleteConfirm from "./modal-delete-confirm";
 import ModalUnsavedChanges from "./modal-unsaved-changes";
 import ModalCloseUnsaved from "./modal-close-unsaved";
+import ModalSwitchProject from "./modal-switch-project";
 import ModalFileConflict from "./modal-file-conflict";
 import ModalSearchHelp from "./modal-search-help";
 
 const Modals = () => {
-  const { isOpen, type } = useAppSelector(selectModalState);
+  const { isOpen, type, id } = useAppSelector(selectModalState);
 
   return (
     <Dialog
@@ -52,6 +53,7 @@ const Modals = () => {
         {type === "delete-confirm" && <ModalDeleteConfirm />}
         {type === "unsaved-changes" && <ModalUnsavedChanges />}
         {type === "close-unsaved" && <ModalCloseUnsaved />}
+        {type === "switch-project" && <ModalSwitchProject key={id} />}
         {type === "file-conflict" && <ModalFileConflict />}
         {type === "search-help" && <ModalSearchHelp />}
       </DialogSimpleContent>

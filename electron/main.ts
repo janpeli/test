@@ -7,6 +7,7 @@ import installExtension, {
   REACT_DEVELOPER_TOOLS,
 } from "electron-devtools-installer";
 import setupIPCMain from "./src/project";
+import { boundsToSave, WindowState } from "./src/window-state.core";
 import { killAllGitWrites } from "./src/project/git-write";
 import { getDataPath } from "./src/project/plugin-definitions";
 import {
@@ -43,11 +44,6 @@ let win: BrowserWindow | null;
 // 🚧 Use ['ENV_NAME'] avoid vite:define plugin - Vite@2.x
 const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"];
 
-interface WindowState {
-  bounds: { x: number; y: number; width: number; height: number };
-  isMaximized: boolean;
-}
-
 function getWindowState(): Partial<WindowState> {
   const stateFile = path.join(app.getPath("userData"), "window-state.json");
   try {
@@ -58,10 +54,13 @@ function getWindowState(): Partial<WindowState> {
   }
 }
 
-function saveWindowState(win: BrowserWindow): void {
-  const bounds = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
+function saveWindowState(
+  win: BrowserWindow,
+  savedState: Partial<WindowState>
+): void {
+  const current = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
   const state: WindowState = {
-    bounds,
+    bounds: boundsToSave(current, savedState.bounds),
     isMaximized: win.isMaximized(),
   };
   const stateFile = path.join(app.getPath("userData"), "window-state.json");
@@ -92,7 +91,7 @@ function createWindow() {
   }
 
   win.on("close", () => {
-    saveWindowState(win!);
+    saveWindowState(win!, savedState);
   });
 
   // No UI left to report a running pull/push/commit: stop it.

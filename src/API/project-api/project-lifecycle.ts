@@ -6,12 +6,30 @@ import {
 } from "./project-api.slice";
 
 import { store } from "@/app/store";
-import { closeEditor } from "../editor-api/editor-api.slice";
+import {
+  closeAllTabs,
+  closeTabsOfOtherProject,
+  restoreTabs,
+} from "../editor-api/open-tabs";
 import { clearActiveContext } from "../GUI-api/active-context.slice";
+import { confirmLeaveProject } from "../GUI-api/modal-api";
 import { addErrorMessage, addOutputMessage } from "../GUI-api/status-panel-api";
-import { clearAllFormHistory } from "../editor-api/editor-history.slice";
 import { clearGitInfo } from "../git-api/git-api";
 import { clearSearch } from "../search-api/search-api";
+import {
+  forgetLastProject,
+  getLastProject,
+  isProjectGone,
+  rememberLastProject,
+} from "./last-project.core";
+
+// Every open/close request gets a number when it starts; `committedRequest` is
+// the number of the last one that actually replaced or closed the project.
+// An open is superseded once a newer request has committed: it then must not
+// touch anything. A newer request that fails or is cancelled supersedes
+// nothing, so an open still loading (e.g. the startup restore) carries on.
+let requestSeq = 0;
+let committedRequest = 0;
 
 /**
  * Opens a project from a specified folder, or prompts the user to select a folder if none is provided.
@@ -19,7 +37,12 @@ import { clearSearch } from "../search-api/search-api";
  * @param {string} [folder] - The path to the project folder. If not provided, a folder selection dialog will be opened.
  * @returns {Promise<void>}
  */
-export const openProject = async (folder?: string) => {
+export const openProject = async (
+  folder?: string,
+  { restoring = false }: { restoring?: boolean } = {}
+) => {
+  const request = ++requestSeq;
+  const isCurrent = () => committedRequest <= request;
   try {
     store.dispatch(setLoading(true));
     const selectedFolder = folder
@@ -27,11 +50,6 @@ export const openProject = async (folder?: string) => {
       : await window.project.openFolderDialog();
 
     if (selectedFolder) {
-      // A previous project's search state (query, result ids) is relative to
-      // the old folder — drop it now; switching projects goes through here
-      // without closeProject, and this also invalidates in-flight searches.
-      clearSearch();
-
       const project: ProjectAPIState = {
         projectName: null,
         projectStructure: null,
@@ -43,8 +61,10 @@ export const openProject = async (folder?: string) => {
       project.projectStructure = await window.project.getProjectStructure(
         selectedFolder
       );
+      if (!isCurrent()) return;
 
       project.projectName = await window.project.getProjectName(selectedFolder);
+      if (!isCurrent()) return;
 
       if (project.projectName === "")
         addErrorMessage(
@@ -53,7 +73,32 @@ export const openProject = async (folder?: string) => {
         );
 
       project.plugins = await window.project.getPlugins(selectedFolder);
+      if (!isCurrent()) return;
+
+      if (store.getState().projectAPI.folderPath !== selectedFolder) {
+        // Still the old project here, so saving writes into its folder.
+        const leave = await confirmLeaveProject();
+        if (!isCurrent()) return;
+        if (!leave) {
+          store.dispatch(setLoading(false));
+          return;
+        }
+      }
+
+      // Committed: from here on this is the project, and any older open still
+      // loading is superseded.
+      committedRequest = request;
+      if (store.getState().projectAPI.folderPath !== selectedFolder)
+        clearGitInfo();
+      // A previous project's search state (query, result ids) is relative to
+      // the old folder; switching projects goes through here without
+      // closeProject, and this also invalidates in-flight searches.
+      clearSearch();
+      closeTabsOfOtherProject(selectedFolder);
       store.dispatch(setProject(project));
+      rememberLastProject(window.localStorage, selectedFolder);
+      await restoreTabs(selectedFolder, isCurrent);
+      if (!isCurrent()) return;
 
       // The Repo panel (always mounted) refreshes its own git state via a
       // useEffect on the project folder, so no explicit fetch is needed here.
@@ -63,26 +108,54 @@ export const openProject = async (folder?: string) => {
       store.dispatch(setLoading(false));
     }
   } catch (error) {
-    addErrorMessage((error as Error).message, "error");
-    console.error("Error:", (error as Error).message);
-    store.dispatch(closeProjectReducer());
+    if (!isCurrent()) return;
+    const message = (error as Error)?.message ?? String(error);
+    console.error("Error:", message);
+    // A remembered project that is gone is forgotten, or every launch would
+    // fail the same way. Otherwise it is kept: the failed folder may be a
+    // different one, or only temporarily unavailable (e.g. a drive that is
+    // not mounted yet). A project already open stays open, with its tabs.
+    if (restoring && isProjectGone(message)) {
+      forgetLastProject(window.localStorage);
+      addErrorMessage(
+        `The last project could not be reopened and is no longer remembered: ${message}`,
+        "warning"
+      );
+    } else addErrorMessage(message, "error");
+    store.dispatch(setLoading(false));
   }
 };
 
 /**
- * Closes the currently open project.  Dispatches actions to close the editor and project.
- *
- * @returns {Promise<void>}
+ * Reopens the project that was open when the app last quit, if any. Called
+ * once at renderer startup.
  */
-export const closeProject = async () => {
+export const restoreLastProject = async () => {
+  const folder = getLastProject(window.localStorage);
+  if (folder) await openProject(folder, { restoring: true });
+};
+
+/**
+ * Closes the currently open project.  Dispatches actions to close the editor and project.
+ * Asks first if there are unsaved edits.
+ *
+ * @returns {Promise<boolean>} False if the user cancelled.
+ */
+export const closeProject = async (): Promise<boolean> => {
+  const request = ++requestSeq;
+  if (!(await confirmLeaveProject())) return false;
+  // A newer request committed while the user was asked.
+  if (committedRequest > request) return false;
+  committedRequest = request;
   const projectName = store.getState().projectAPI.projectName;
-  store.dispatch(closeEditor());
+  closeAllTabs();
   store.dispatch(closeProjectReducer());
+  forgetLastProject(window.localStorage);
   store.dispatch(clearActiveContext());
-  store.dispatch(clearAllFormHistory());
   clearGitInfo();
   clearSearch();
   addOutputMessage(`Project closed: ${projectName}`);
+  return true;
 };
 
 /**
@@ -94,7 +167,7 @@ export const closeProject = async () => {
  */
 export const createProject = async (folder: string, projectName: string) => {
   try {
-    await closeProject();
+    if (!(await closeProject())) return;
     store.dispatch(setLoading(true));
     await window.project.createProject({ folderPath: folder, projectName });
     await openProject(folder);
