@@ -7,6 +7,7 @@ import installExtension, {
   REACT_DEVELOPER_TOOLS,
 } from "electron-devtools-installer";
 import setupIPCMain from "./src/project";
+import { killAllTerminals } from "./src/project/terminal";
 import { boundsToSave, WindowState } from "./src/window-state.core";
 import { killAllGitWrites } from "./src/project/git-write";
 import { getDataPath } from "./src/project/plugin-definitions";
@@ -163,7 +164,10 @@ app.on("window-all-closed", () => {
   }
 });
 
-app.on("will-quit", killAllGitWrites);
+app.on("will-quit", () => {
+  killAllGitWrites();
+  killAllTerminals();
+});
 
 app.on("activate", () => {
   // On OS X it's common to re-create a window in the app when the

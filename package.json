@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.3.1",
   "scripts": {
+    "postinstall": "electron-rebuild -f -o node-pty",
     "dev": "vite",
     "generate-notices": "node scripts/generate-notices.cjs",
     "build": "npm run generate-notices && tsc && vite build && electron-builder",
@@ -14,11 +15,13 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
-    "@vscode/ripgrep": "1.17.1"
+    "@vscode/ripgrep": "1.17.1",
+    "node-pty": "^1.1.0"
   },
   "devDependencies": {
     "@dagrejs/dagre": "^3.1.1",
     "@dbml/core": "^3.9.0",
+    "@electron/rebuild": "^4.2.1",
     "@eslint/js": "^10.0.1",
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@fontsource/ibm-plex-sans": "^5.2.8",

@@ -234,6 +234,16 @@ export type ProjectIpcContract = {
   // dirs for the calling window; changes arrive via `onGitChanged`.
   watchGitRepo: (folderPath: string) => Promise<void>;
   unwatchGitRepo: () => Promise<void>;
+  // Integrated terminal (node-pty in main). Sessions belong to the calling
+  // window; ids from another window are ignored.
+  terminalCreate: (
+    cwd: string,
+    cols: number,
+    rows: number
+  ) => Promise<{ id: number; shell: string }>;
+  terminalWrite: (id: number, data: string) => Promise<void>;
+  terminalResize: (id: number, cols: number, rows: number) => Promise<void>;
+  terminalKill: (id: number) => Promise<void>;
   // Local branches with upstream info (read-only).
   gitListBranches: (folderPath: string) => Promise<GitBranch[]>;
   // Git write operations (./git-write.ts). Paths are project-relative file
@@ -301,6 +311,10 @@ export const METHOD_CHANNELS: Record<keyof ProjectIpcContract, string> = {
   getFileBlame: "get-file-blame",
   watchGitRepo: "watch-git-repo",
   unwatchGitRepo: "unwatch-git-repo",
+  terminalCreate: "terminal-create",
+  terminalWrite: "terminal-write",
+  terminalResize: "terminal-resize",
+  terminalKill: "terminal-kill",
   gitListBranches: "git-list-branches",
   gitStageFiles: "git-stage-files",
   gitUnstageFiles: "git-unstage-files",
@@ -327,10 +341,16 @@ export const METHOD_CHANNELS: Record<keyof ProjectIpcContract, string> = {
 export type ProjectEventContract = {
   // Fired (debounced) after the open repo's git dir / refs changed.
   onGitChanged: (cb: () => void) => () => void;
+  // Batched pty output for terminal session `id`.
+  onTerminalData: (cb: (id: number, data: string) => void) => () => void;
+  // The shell of session `id` exited (the session is gone).
+  onTerminalExit: (cb: (id: number, exitCode: number) => void) => () => void;
 };
 
 export const EVENT_CHANNELS: Record<keyof ProjectEventContract, string> = {
   onGitChanged: "git-changed",
+  onTerminalData: "terminal-data",
+  onTerminalExit: "terminal-exit",
 };
 
 /** The full `window.project` surface: invoke methods + event subscribers. */

@@ -18,13 +18,17 @@
     "node_modules/@resvg/**/*",
     // @vscode/ripgrep (pinned 1.17.1, CJS) is external too; its postinstall
     // downloads the `rg` binary into the package's own bin/, so the glob ships it.
-    "node_modules/@vscode/**/*"
+    "node_modules/@vscode/**/*",
+    // node-pty (integrated terminal) is external: native pty.node plus, on
+    // Mac, the spawn-helper executable; on Windows, conpty binaries.
+    "node_modules/node-pty/**/*"
   ],
   // asar can't load native modules / binaries in-place, so unpack them.
   "asarUnpack": [
     "**/*.node",
     "node_modules/@resvg/**",
-    "node_modules/@vscode/**"
+    "node_modules/@vscode/**",
+    "node_modules/node-pty/**"
   ],
   "mac": {
     "target": [

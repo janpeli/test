@@ -20,12 +20,13 @@ export function setupContextBridges() {
   ) as ProjectIpcContract;
 
   // Push events: `onX(cb)` subscribes and returns an unsubscribe function. The
-  // IpcRendererEvent is not forwarded (it cannot cross the context bridge).
+  // IpcRendererEvent is not forwarded (it cannot cross the context bridge);
+  // the payload arguments are.
   const events = Object.fromEntries(
     Object.entries(EVENT_CHANNELS).map(([name, channel]) => [
       name,
-      (cb: () => void) => {
-        const listener = () => cb();
+      (cb: (...args: unknown[]) => void) => {
+        const listener = (_event: unknown, ...args: unknown[]) => cb(...args);
         ipcRenderer.on(channel, listener);
         return () => {
           ipcRenderer.removeListener(channel, listener);

@@ -1,6 +1,12 @@
 import { ipcMain, type WebContents } from "electron";
 import { watchGitRepo, unwatchGitRepo } from "./git-watcher";
 import {
+  terminalCreate,
+  terminalWrite,
+  terminalResize,
+  terminalKill,
+} from "./terminal";
+import {
   createFolder,
   deleteFile,
   deleteFolder,
@@ -96,9 +102,15 @@ export type { ValidationResult, ReloadPluginProps, CreatePluginFileProps } from 
 // literal being typed as the full map forces exactly one entry per method (the
 // completeness check the loop below cannot provide at runtime). Handlers may
 // return either the value or a promise of it (ipcMain.handle awaits both).
-// The two watcher methods need the calling webContents, so they are registered
-// separately (see `senderHandlers`) and excluded here.
-type SenderMethod = "watchGitRepo" | "unwatchGitRepo";
+// The watcher and terminal methods need the calling webContents, so they are
+// registered separately (see `senderHandlers`) and excluded here.
+type SenderMethod =
+  | "watchGitRepo"
+  | "unwatchGitRepo"
+  | "terminalCreate"
+  | "terminalWrite"
+  | "terminalResize"
+  | "terminalKill";
 type HandlerMap = {
   [K in Exclude<keyof ProjectIpcContract, SenderMethod>]: (
     ...args: Parameters<ProjectIpcContract[K]>
@@ -171,6 +183,10 @@ const senderHandlers: {
 } = {
   watchGitRepo: (sender, folderPath) => watchGitRepo(sender, folderPath),
   unwatchGitRepo: async (sender) => unwatchGitRepo(sender),
+  terminalCreate: (sender, cwd, cols, rows) => terminalCreate(sender, cwd, cols, rows),
+  terminalWrite: async (sender, id, data) => terminalWrite(sender, id, data),
+  terminalResize: async (sender, id, cols, rows) => terminalResize(sender, id, cols, rows),
+  terminalKill: async (sender, id) => terminalKill(sender, id),
 };
 
 export default function setupIPCMain() {

@@ -19,7 +19,8 @@ export default defineConfig({
               // runtime. electron-builder packages them (see electron-builder.json5).
               // - @resvg/resvg-js ships a prebuilt .node binary
               // - @vscode/ripgrep resolves a prebuilt `rg` binary at runtime
-              external: ['@resvg/resvg-js', '@vscode/ripgrep'],
+              // - node-pty ships a native pty.node (rebuilt for Electron in postinstall)
+              external: ['@resvg/resvg-js', '@vscode/ripgrep', 'node-pty'],
             },
           },
         },
