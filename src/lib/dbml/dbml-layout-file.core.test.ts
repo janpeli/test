@@ -3,6 +3,7 @@ import {
   emptyDbmlLayoutFile,
   parseDbmlLayoutFile,
   serializeDbmlLayoutFile,
+  type DbmlLayoutFile,
   sidecarPathFor,
 } from "./dbml-layout-file.core";
 
@@ -129,5 +130,54 @@ describe("serializeDbmlLayoutFile", () => {
       tables: {},
       groups: { auth_core: { collapsed: true } },
     });
+  });
+});
+
+describe("sticky note layouts", () => {
+  it("round-trips note boxes, sorted, between groups and viewSettings", () => {
+    const layout: DbmlLayoutFile = {
+      version: 1,
+      tables: { "public.a": { x: 1, y: 2 } },
+      groups: { g: { collapsed: true } },
+      notes: {
+        legend: { x: 10.4, y: 20, width: 240, height: 120 },
+        aaa: { x: 0, y: 0, width: 100, height: 50 },
+      },
+      viewSettings: { showOnlyPkFk: true },
+    };
+    const text = serializeDbmlLayoutFile(layout);
+    expect(text.indexOf('"aaa"')).toBeLessThan(text.indexOf('"legend"'));
+    expect(text.indexOf('"groups"')).toBeLessThan(text.indexOf('"notes"'));
+    expect(text.indexOf('"notes"')).toBeLessThan(text.indexOf('"viewSettings"'));
+    const parsed = parseDbmlLayoutFile(text);
+    expect(parsed.notes).toEqual({
+      legend: { x: 10, y: 20, width: 240, height: 120 },
+      aaa: { x: 0, y: 0, width: 100, height: 50 },
+    });
+    expect(parsed.viewSettings).toEqual({ showOnlyPkFk: true });
+  });
+
+  it("is valid JSON with notes as the last block", () => {
+    const text = serializeDbmlLayoutFile({
+      version: 1,
+      tables: {},
+      notes: { n: { x: 1, y: 1, width: 10, height: 10 } },
+    });
+    expect(() => JSON.parse(text)).not.toThrow();
+  });
+
+  it("drops malformed or zero-size note entries", () => {
+    const parsed = parseDbmlLayoutFile(
+      JSON.stringify({
+        version: 1,
+        tables: {},
+        notes: { ok: { x: 1, y: 2, width: 3, height: 4 }, bad: { x: 1 }, zero: { x: 0, y: 0, width: 0, height: 5 } },
+      })
+    );
+    expect(parsed.notes).toEqual({ ok: { x: 1, y: 2, width: 3, height: 4 } });
+  });
+
+  it("omits the notes key when there are none", () => {
+    expect(serializeDbmlLayoutFile({ version: 1, tables: {}, notes: {} })).not.toContain("notes");
   });
 });

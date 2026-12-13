@@ -45,11 +45,24 @@ export interface DbmlTableGroup {
   note?: string | null;
 }
 
+/**
+ * A standalone (sticky) note: `Note name { '...' }` at the top level of the
+ * file. Content is markdown. Its canvas position/size isn't part of DBML
+ * (Note takes no settings), so it lives in the sidecar layout file.
+ */
+export interface DbmlStickyNote {
+  name: string;
+  content: string;
+}
+
 export interface DbmlSchema {
   tables: DbmlTable[];
   refs: DbmlRef[];
   groups: DbmlTableGroup[];
+  notes: DbmlStickyNote[];
 }
+
+export const EMPTY_DBML_SCHEMA: DbmlSchema = { tables: [], refs: [], groups: [], notes: [] };
 
 export interface DbmlParseError {
   message: string;
@@ -147,8 +160,14 @@ interface ExportedSchema {
   tableGroups: ExportedTableGroup[];
 }
 
+interface ExportedStickyNote {
+  name: string;
+  content: string;
+}
+
 interface ExportedDatabase {
   schemas: ExportedSchema[];
+  notes?: ExportedStickyNote[];
 }
 
 function unquote(s: string): string {
@@ -233,7 +252,12 @@ function mapExportedToSchema(db: ExportedDatabase): DbmlSchema {
   tables.sort((a, b) => a.name.localeCompare(b.name));
   groups.sort((a, b) => a.name.localeCompare(b.name));
 
-  return { tables, refs, groups };
+  const notes: DbmlStickyNote[] = (db.notes ?? []).map((n) => ({
+    name: unquote(n.name),
+    content: n.content ?? "",
+  }));
+
+  return { tables, refs, groups, notes };
 }
 
 function mapField(f: ExportedField): DbmlColumn {

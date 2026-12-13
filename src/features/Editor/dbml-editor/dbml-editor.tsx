@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, ZoomIn, ZoomOut, Maximize } from "lucide-react";
+import { Search, StickyNote, ZoomIn, ZoomOut, Maximize } from "lucide-react";
 import { store } from "@/app/store";
 import { useAppSelectorWithParams } from "@/hooks/hooks";
 import {
@@ -9,9 +9,20 @@ import {
 } from "@/API/editor-api/editor-api.selectors";
 import { setFileContent } from "@/API/editor-api/editor-api.slice";
 import { Button } from "@/components/ui/button";
-import { parseDbml, fkColumnsByTable } from "@/lib/dbml/dbml-parser.core";
-import { computeContentBounds, computeGroupBounds } from "@/lib/dbml/dbml-layout.core";
-import { DbmlLayoutFile } from "@/lib/dbml/dbml-layout-file.core";
+import { EMPTY_DBML_SCHEMA, parseDbml, fkColumnsByTable } from "@/lib/dbml/dbml-parser.core";
+import {
+  computeContentBounds,
+  computeGroupBounds,
+  describeRef,
+  highlightFor,
+  hasNoteBox,
+  mergeNoteBoxes,
+  notesBounds,
+  placeNotes,
+  routeRefs,
+  unionBounds,
+} from "@/lib/dbml/dbml-layout.core";
+import type { DbmlLayoutFile, DbmlNoteLayout } from "@/lib/dbml/dbml-layout-file.core";
 import {
   deriveLayoutState,
   hasUnsavedTableGap,
@@ -19,11 +30,12 @@ import {
   resolvePositions,
 } from "@/lib/dbml/dbml-layout-sync.core";
 import { readDbmlLayout, writeDbmlLayout } from "@/lib/dbml/dbml-layout-store";
-import { setTableHeaderColor } from "@/lib/dbml/dbml-source-edit.core";
+import { appendStickyNote, setTableHeaderColor } from "@/lib/dbml/dbml-source-edit.core";
 import { insertObjectIntoDbml } from "@/lib/products/dbml-insert";
 import TableNode from "./table-node";
 import EdgeLayer from "./edge-layer";
 import GroupBox from "./group-box";
+import NoteNode from "./note-node";
 
 // dataTransfer key set by the treeview when dragging an object (node-controller).
 const MODEL_OBJECT_MIME = "application/x-model-object";
@@ -33,6 +45,14 @@ const MAX_SCALE = 3;
 const ZOOM_STEP = 1.1;
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+
+// Dotted canvas grid (dbdiagram-style), drawn as the viewport's background and
+// kept in step with pan/zoom by applyTransform.
+const GRID_SPACING = 20;
+const GRID_BACKGROUND =
+  "radial-gradient(circle, hsl(var(--muted-foreground) / 0.3) 1px, transparent 1.2px)";
+
+type HoverTarget = { kind: "ref"; id: string } | { kind: "table"; name: string } | null;
 
 type DbmlEditorProps = {
   editorIdx: number;
@@ -165,6 +185,73 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
     [schema]
   );
 
+  // Note names of the last two successful parses of this file, so
+  // placeNotes can tell a rename (a name gone since the previous parse) from
+  // the box of a note deleted long ago. Derived during render (React's
+  // "adjust state when a prop changes" pattern) so the same render sees it.
+  const noteNamesKey = schema ? JSON.stringify(schema.notes.map((n) => n.name)) : null;
+  const [noteNames, setNoteNames] = useState<{ fileId: typeof fileId; key: string; prev: string[] }>(
+    { fileId, key: noteNamesKey ?? "[]", prev: [] }
+  );
+  if (noteNamesKey !== null && (noteNames.key !== noteNamesKey || noteNames.fileId !== fileId)) {
+    setNoteNames({
+      fileId,
+      key: noteNamesKey,
+      prev: noteNames.fileId === fileId ? (JSON.parse(noteNames.key) as string[]) : [],
+    });
+  }
+  const justRemovedNotes = useMemo(() => {
+    const current = new Set(schema?.notes.map((n) => n.name) ?? []);
+    return new Set(noteNames.prev.filter((n) => !current.has(n)));
+  }, [noteNames, schema]);
+
+  // Sticky-note boxes: saved ones as-is, new notes placed right of the
+  // tables (see placeNotes). Empty until this file's sidecar is loaded, for
+  // the same reason as `positions`.
+  const noteBoxes = useMemo(() => {
+    if (!schema || !layoutState.ready) return {};
+    return placeNotes(schema.notes, bounds, layout.notes, justRemovedNotes);
+  }, [schema, layoutState, bounds, layout, justRemovedNotes]);
+
+  // Persist a note box as soon as a note exists without one. Boxes of notes
+  // missing from SOURCE are kept (like table positions), so a note that is
+  // cut and pasted, commented out or deleted then undone gets its box back;
+  // a renamed note's box moves to the new name (see mergeNoteBoxes).
+  useEffect(() => {
+    if (!isDbmlCapable || !schema || !layoutState.ready || !fileId) return;
+    const saved = layout.notes ?? {};
+    if (schema.notes.every((n) => hasNoteBox(saved, n.name))) return;
+    updateLayout((prev) => ({ ...prev, notes: mergeNoteBoxes(prev.notes, noteBoxes) }));
+  }, [schema, layoutState, layout, noteBoxes, isDbmlCapable, fileId, updateLayout]);
+
+  // Live box while a note is being moved/resized (committed on release).
+  const [liveNote, setLiveNote] = useState<{ name: string; box: DbmlNoteLayout } | null>(null);
+  const handleNoteLiveChange = useCallback((name: string, box: DbmlNoteLayout) => {
+    setLiveNote({ name, box });
+  }, []);
+  const handleNoteCommit = useCallback(
+    (name: string, box: DbmlNoteLayout) => {
+      setLiveNote(null);
+      updateLayout((prev) => ({
+        ...prev,
+        notes: { ...mergeNoteBoxes(prev.notes, noteBoxes), [name]: box },
+      }));
+    },
+    [updateLayout, noteBoxes]
+  );
+
+  const handleAddNote = useCallback(() => {
+    if (!fileId || !schema) return;
+    const { content: next } = appendStickyNote(
+      content ?? "",
+      schema.notes.map((n) => n.name)
+    );
+    store.dispatch(setFileContent({ fileId, content: next }));
+  }, [fileId, schema, content]);
+
+  // Fit-to-view frames tables AND notes.
+  const fitBounds = useMemo(() => unionBounds(bounds, notesBounds(noteBoxes)), [bounds, noteBoxes]);
+
   // Persist as soon as the merged positions cover a table the saved layout
   // doesn't have yet (first-ever open, or a table added since the last save),
   // so the sidecar file stays a stable, reviewable superset instead of
@@ -286,7 +373,7 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
   }, [updateLayout, showOnlyPkFk]);
 
   // Tables belonging to a collapsed group are hidden entirely (and their refs
-  // with them — see EdgeLayer's hiddenTableNames prop).
+  // with them — routeRefs skips them).
   const hiddenTableNames = useMemo(() => {
     const hidden = new Set<string>();
     if (!schema) return hidden;
@@ -297,6 +384,16 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
     }
     return hidden;
   }, [schema, layout]);
+
+  // Ref routes, shared by the hit layer (under the cards) and the visible
+  // lines (over them) — see EdgeLayer.
+  const routedRefs = useMemo(
+    () =>
+      schema
+        ? routeRefs(schema, effectivePositions, fkByTable, showOnlyPkFk, hiddenTableNames)
+        : [],
+    [schema, effectivePositions, fkByTable, showOnlyPkFk, hiddenTableNames]
+  );
 
   const [search, setSearch] = useState("");
   const searchLower = search.trim().toLowerCase();
@@ -315,7 +412,49 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
     if (!transformRef.current) return;
     const { scale, x, y } = view.current;
     transformRef.current.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    const viewport = viewportRef.current;
+    if (viewport) {
+      const step = GRID_SPACING * scale;
+      viewport.style.backgroundSize = `${step}px ${step}px`;
+      viewport.style.backgroundPosition = `${x}px ${y}px`;
+    }
   }, []);
+
+  // What the pointer is over — a table card or a ref line. Drives the
+  // dbdiagram-style highlight of related refs and their endpoint columns.
+  const [hover, setHover] = useState<HoverTarget>(null);
+  const highlight = useMemo(
+    () => (schema ? highlightFor(schema, hover) : highlightFor(EMPTY_DBML_SCHEMA, null)),
+    [schema, hover]
+  );
+  const handleTableHover = useCallback((tableName: string, entered: boolean) => {
+    setHover((prev) => {
+      if (entered) return { kind: "table", name: tableName };
+      return prev?.kind === "table" && prev.name === tableName ? null : prev;
+    });
+  }, []);
+
+  // The ref tooltip follows the pointer via direct DOM writes, so moving along
+  // a line doesn't re-render the whole diagram.
+  const refTooltipRef = useRef<HTMLDivElement>(null);
+  const handleRefHover = useCallback(
+    (refId: string | null, clientX?: number, clientY?: number) => {
+      setHover((prev) => {
+        if (refId) return prev?.kind === "ref" && prev.id === refId ? prev : { kind: "ref", id: refId };
+        return prev?.kind === "ref" ? null : prev;
+      });
+      const tip = refTooltipRef.current;
+      const viewport = viewportRef.current;
+      if (tip && viewport && clientX !== undefined && clientY !== undefined) {
+        const rect = viewport.getBoundingClientRect();
+        tip.style.left = `${clientX - rect.left + 12}px`;
+        tip.style.top = `${clientY - rect.top + 12}px`;
+      }
+    },
+    []
+  );
+  const hoveredRef =
+    hover?.kind === "ref" ? schema?.refs.find((r) => r.id === hover.id) ?? null : null;
 
   // Reset the view so the diagram's bounding box is scaled to fit and centered.
   const fitToView = useCallback(() => {
@@ -323,8 +462,8 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
     if (!viewport) return;
     const vw = viewport.clientWidth;
     const vh = viewport.clientHeight;
-    const bw = bounds.width;
-    const bh = bounds.height;
+    const bw = fitBounds.width;
+    const bh = fitBounds.height;
     if (!bw || !bh) {
       view.current = { scale: 1, x: 0, y: 0 };
       applyTransform();
@@ -333,11 +472,11 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
     const scale = clampScale(Math.min(vw / bw, vh / bh, 1) * 0.95);
     view.current = {
       scale,
-      x: (vw - bw * scale) / 2 - bounds.minX * scale,
-      y: (vh - bh * scale) / 2 - bounds.minY * scale,
+      x: (vw - bw * scale) / 2 - fitBounds.minX * scale,
+      y: (vh - bh * scale) / 2 - fitBounds.minY * scale,
     };
     applyTransform();
-  }, [bounds, applyTransform]);
+  }, [fitBounds, applyTransform]);
 
   const zoomAt = useCallback(
     (factor: number, cx: number, cy: number) => {
@@ -385,21 +524,29 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
   // re-trigger this, or every keystroke would reset the user's pan/zoom.
   const firstFitDoneForFile = useRef<string | undefined>(undefined);
   const knownTableNames = useRef<Set<string> | null>(null);
+  const knownNoteCount = useRef(0);
   useEffect(() => {
     if (!isDbmlCapable || !schema || !layoutState.ready || !fileId) return;
     const currentNames = new Set(schema.tables.map((t) => t.name));
+    // Notes count by NUMBER, not name: "+ Note" places the new one right of
+    // the tables, possibly off-screen, but renaming a note in SOURCE (a new
+    // name on every keystroke, same box — see placeNotes) must not refit.
+    const noteCount = schema.notes.length;
 
     if (firstFitDoneForFile.current !== fileId) {
       firstFitDoneForFile.current = fileId;
       knownTableNames.current = currentNames;
+      knownNoteCount.current = noteCount;
       fitToView();
       return;
     }
 
     const known = knownTableNames.current ?? new Set<string>();
     const hasNewTable = [...currentNames].some((name) => !known.has(name));
+    const hasNewNote = noteCount > knownNoteCount.current;
     knownTableNames.current = currentNames;
-    if (hasNewTable) fitToView();
+    knownNoteCount.current = noteCount;
+    if (hasNewTable || hasNewNote) fitToView();
   }, [schema, layoutState, isDbmlCapable, fileId, fitToView]);
 
   // Click-drag panning via pointer capture.
@@ -455,7 +602,13 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
     <div
       ref={viewportRef}
       className="relative flex-1 overflow-hidden bg-background"
-      style={{ cursor: "grab", userSelect: "none", WebkitUserSelect: "none" }}
+      style={{
+        cursor: "grab",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        backgroundImage: GRID_BACKGROUND,
+        backgroundSize: `${GRID_SPACING}px ${GRID_SPACING}px`,
+      }}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       onPointerDown={handlePointerDown}
@@ -486,6 +639,17 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
           >
             Keys only
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1 px-2 text-[11px]"
+            onClick={handleAddNote}
+            disabled={!schema}
+            title="Add a sticky note (appends a Note block to the source)"
+          >
+            <StickyNote className="h-3.5 w-3.5" />
+            Note
+          </Button>
         </div>
 
         {error && (
@@ -497,6 +661,19 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
       </div>
 
       <div ref={transformRef} style={{ transformOrigin: "0 0", position: "relative" }}>
+        {/* Hit layer before the groups: group headers must win over a ref
+            running across them (the group body ignores the pointer, so refs
+            stay hoverable inside a group box). */}
+        {schema && (
+          <EdgeLayer
+            routed={routedRefs}
+            bounds={bounds}
+            layer="hit"
+            highlightedRefIds={highlight.refIds}
+            hoveredRefId={hover?.kind === "ref" ? hover.id : null}
+            onRefHover={handleRefHover}
+          />
+        )}
         {schema?.groups.map((group) => {
           const groupBox = groupBounds[group.name];
           if (!groupBox) return null;
@@ -511,6 +688,21 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
               onToggleCollapse={handleToggleGroupCollapse}
               onDragMove={handleGroupDragMove}
               onDragEnd={handleGroupDragEnd}
+            />
+          );
+        })}
+        {schema?.notes.map((note) => {
+          const box = noteBoxes[note.name];
+          if (!box) return null;
+          return (
+            <NoteNode
+              key={note.name}
+              note={note}
+              box={box}
+              liveBox={liveNote?.name === note.name ? liveNote.box : null}
+              viewRef={view}
+              onLiveChange={handleNoteLiveChange}
+              onCommit={handleNoteCommit}
             />
           );
         })}
@@ -530,18 +722,36 @@ function DbmlEditor({ editorIdx }: DbmlEditorProps) {
               onDragMove={handleDragMove}
               onDragEnd={handleDragEnd}
               onHeaderColorChange={handleHeaderColorChange}
+              highlightedColumns={highlight.columns}
+              hovered={hover?.kind === "table" && hover.name === table.name}
+              onHoverChange={handleTableHover}
             />
           );
         })}
         {schema && (
           <EdgeLayer
-            schema={schema}
-            positions={effectivePositions}
+            routed={routedRefs}
             bounds={bounds}
-            fkColumnsByTable={fkByTable}
-            showOnlyPkFk={showOnlyPkFk}
-            hiddenTableNames={hiddenTableNames}
+            layer="lines"
+            highlightedRefIds={highlight.refIds}
+            hoveredRefId={hover?.kind === "ref" ? hover.id : null}
+            onRefHover={handleRefHover}
           />
+        )}
+      </div>
+
+      <div
+        ref={refTooltipRef}
+        className="pointer-events-none absolute z-10 rounded-md border border-border bg-popover px-2 py-1 font-mono text-[11px] text-popover-foreground shadow-md"
+        style={{ display: hoveredRef ? "block" : "none" }}
+      >
+        {hoveredRef && (
+          <>
+            {hoveredRef.name && (
+              <div className="font-sans font-semibold">{hoveredRef.name}</div>
+            )}
+            {describeRef(hoveredRef)}
+          </>
         )}
       </div>
 

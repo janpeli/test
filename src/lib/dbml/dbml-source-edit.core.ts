@@ -63,3 +63,23 @@ export function setTableHeaderColor(
 
   return content;
 }
+
+/**
+ * Appends a new standalone sticky note (`Note note_N { '''…''' }`) to the end
+ * of the source, named `note_1`, `note_2`, … — the first not already taken.
+ * Keeps the source's own line endings.
+ */
+export function appendStickyNote(
+  source: string,
+  existingNames: string[]
+): { content: string; name: string } {
+  const taken = new Set(existingNames);
+  let i = 1;
+  while (taken.has(`note_${i}`)) i++;
+  const name = `note_${i}`;
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const block = [`Note ${name} {`, "  '''", "  New note", "  '''", "}", ""].join(eol);
+  const trimmed = source.replace(/\s*$/, "");
+  const content = trimmed.length === 0 ? block : `${trimmed}${eol}${eol}${block}`;
+  return { content, name };
+}

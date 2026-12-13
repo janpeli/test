@@ -1,10 +1,11 @@
-import { useRef } from "react";
-import { KeyRound, Link2 } from "lucide-react";
-import type { DbmlTable } from "@/lib/dbml/dbml-parser.core";
+import { useRef, useState } from "react";
+import { KeyRound, Link2, StickyNote } from "lucide-react";
+import type { DbmlColumn, DbmlTable } from "@/lib/dbml/dbml-parser.core";
 import {
   TABLE_HEADER_HEIGHT,
   TABLE_ROW_HEIGHT,
   TABLE_WIDTH,
+  columnKey,
   contrastTextColor,
   visibleColumns,
 } from "@/lib/dbml/dbml-layout.core";
@@ -31,6 +32,12 @@ type TableNodeProps = {
   // Fired when the header color swatch changes — edits the table's own
   // `[headercolor: ...]` DBML source setting (see dbml-source-edit.core.ts).
   onHeaderColorChange: (tableName: string, color: string) => void;
+  // Ref-endpoint columns to emphasise (see highlightFor), keyed by columnKey.
+  highlightedColumns: Set<string>;
+  // True while this card is the hover source: raised above its neighbours
+  // (so the column tooltip isn't covered) and outlined.
+  hovered: boolean;
+  onHoverChange: (tableName: string, hovered: boolean) => void;
 };
 
 function TableNode({
@@ -43,7 +50,13 @@ function TableNode({
   onDragMove,
   onDragEnd,
   onHeaderColorChange,
+  highlightedColumns,
+  hovered,
+  onHoverChange,
 }: TableNodeProps) {
+  const [hoveredColumn, setHoveredColumn] = useState<{ col: DbmlColumn; row: number } | null>(
+    null
+  );
   const columns = visibleColumns(table, fkColumns, showOnlyPkFk);
   const colorInputRef = useRef<HTMLInputElement>(null);
   const drag = useDragDelta(
@@ -56,16 +69,23 @@ function TableNode({
 
   return (
     <div
-      className="absolute rounded-md border border-border bg-card shadow-sm text-[11px] transition-opacity"
+      className="absolute rounded-md border border-border bg-card shadow-md text-[11px] transition-opacity"
       style={{
         left: position.x,
         top: position.y,
         width: TABLE_WIDTH,
         opacity: matchesSearch === false ? 0.35 : 1,
+        zIndex: hovered ? 20 : undefined,
+        boxShadow: hovered ? "0 0 0 2px hsl(var(--primary) / 0.6)" : undefined,
+      }}
+      onPointerEnter={() => onHoverChange(table.name, true)}
+      onPointerLeave={() => {
+        setHoveredColumn(null);
+        onHoverChange(table.name, false);
       }}
     >
       <div
-        className="flex items-center gap-1 px-2 font-semibold border-b border-border truncate cursor-grab active:cursor-grabbing select-none"
+        className="flex items-center gap-1 rounded-t-md px-2 font-semibold border-b border-border truncate cursor-grab active:cursor-grabbing select-none"
         style={{
           height: TABLE_HEADER_HEIGHT,
           backgroundColor: table.headerColor ?? undefined,
@@ -75,8 +95,16 @@ function TableNode({
         {...drag}
       >
         <span className={`truncate flex-1 ${headerTextColor ? "" : "text-card-foreground"}`}>
+          {table.schemaName !== "public" && (
+            <span className="font-normal opacity-70">{table.schemaName}.</span>
+          )}
           {table.tableName}
         </span>
+        {table.note && (
+          <span title={table.note} className="shrink-0 opacity-70">
+            <StickyNote className="h-3 w-3" />
+          </span>
+        )}
         <button
           type="button"
           className="h-3 w-3 shrink-0 rounded-full border border-current/40"
@@ -99,12 +127,18 @@ function TableNode({
         />
       </div>
       <div>
-        {columns.map((col) => (
+        {columns.map((col, row) => {
+          const highlighted = highlightedColumns.has(columnKey(table.name, col.name));
+          return (
           <div
             key={col.name}
-            className="flex items-center gap-1.5 px-2 border-b border-border/50 last:border-b-0"
-            style={{ height: TABLE_ROW_HEIGHT }}
-            title={col.note ?? undefined}
+            className="flex items-center gap-1.5 px-2 border-b border-border/50 last:border-b-0 hover:bg-accent"
+            style={{
+              height: TABLE_ROW_HEIGHT,
+              backgroundColor: highlighted ? "hsl(var(--primary) / 0.15)" : undefined,
+            }}
+            onPointerEnter={() => setHoveredColumn({ col, row })}
+            onPointerLeave={() => setHoveredColumn(null)}
           >
             {col.pk ? (
               <KeyRound className="h-3 w-3 shrink-0 text-amber-500" />
@@ -113,11 +147,57 @@ function TableNode({
             ) : (
               <span className="w-3 shrink-0" />
             )}
-            <span className="truncate flex-1">{col.name}</span>
+            <span className={`truncate flex-1 ${highlighted ? "font-semibold" : ""}`}>
+              {col.name}
+            </span>
+            {col.notNull && !col.pk && (
+              <span className="shrink-0 text-[9px] text-muted-foreground" title="Not null">
+                NN
+              </span>
+            )}
             <span className="truncate text-muted-foreground">{col.type}</span>
           </div>
-        ))}
+          );
+        })}
       </div>
+      {hoveredColumn && <ColumnTooltip col={hoveredColumn.col} row={hoveredColumn.row} />}
+    </div>
+  );
+}
+
+// dbdiagram-style column details, shown beside the card while a row is
+// hovered. Lives inside the pan/zoom layer so it scales and moves with the
+// card; the hovered card is raised (zIndex) so neighbours don't cover it.
+function ColumnTooltip({ col, row }: { col: DbmlColumn; row: number }) {
+  const flags = [
+    col.pk && "primary key",
+    col.notNull && "not null",
+    col.unique && "unique",
+    col.increment && "increment",
+  ].filter(Boolean) as string[];
+  return (
+    <div
+      className="pointer-events-none absolute rounded-md border border-border bg-popover px-2.5 py-1.5 text-[11px] text-popover-foreground shadow-lg"
+      style={{
+        left: TABLE_WIDTH + 8,
+        top: TABLE_HEADER_HEIGHT + row * TABLE_ROW_HEIGHT - 4,
+        minWidth: 160,
+        maxWidth: 280,
+      }}
+    >
+      <div className="flex items-baseline gap-2">
+        <span className="font-semibold">{col.name}</span>
+        <span className="text-muted-foreground">{col.type}</span>
+      </div>
+      {flags.length > 0 && <div className="text-muted-foreground">{flags.join(" · ")}</div>}
+      {col.default != null && (
+        <div className="text-muted-foreground">
+          default: <span className="text-popover-foreground">{col.default}</span>
+        </div>
+      )}
+      {col.note && (
+        <div className="mt-1 whitespace-pre-wrap border-t border-border pt-1">{col.note}</div>
+      )}
     </div>
   );
 }

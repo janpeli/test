@@ -6,7 +6,11 @@
 // what that state means to the functions here.
 
 import type { DbmlSchema, QualifiedName } from "./dbml-parser.core";
-import { autoLayoutTables, placeUnpositionedTables, type TablePosition } from "./dbml-layout.core";
+import {
+  autoLayoutTablesAvoidingNotes,
+  placeUnpositionedTables,
+  type TablePosition,
+} from "./dbml-layout.core";
 import { emptyDbmlLayoutFile, type DbmlLayoutFile } from "./dbml-layout-file.core";
 
 /** A sidecar read result, stamped with the fileId it was read for. */
@@ -54,7 +58,8 @@ export function layoutOrEmpty(state: LayoutState): DbmlLayoutFile {
  * a wrong frame that would then get persisted); a fresh relational
  * auto-layout once it's confirmed there's nothing saved yet; otherwise the
  * saved positions, with any table missing from them (added in SOURCE since
- * the last save) placed by `placeUnpositionedTables`.
+ * the last save) placed by `placeUnpositionedTables`. Saved sticky notes
+ * are kept clear in both cases.
  */
 export function resolvePositions(
   schema: DbmlSchema,
@@ -63,9 +68,9 @@ export function resolvePositions(
   if (!state.ready) return {};
   const saved = state.layout;
   if (!saved || Object.keys(saved.tables).length === 0) {
-    return autoLayoutTables(schema);
+    return autoLayoutTablesAvoidingNotes(schema, saved?.notes);
   }
-  return placeUnpositionedTables(schema, saved.tables);
+  return placeUnpositionedTables(schema, saved.tables, saved.notes);
 }
 
 /** True when some table in `schema` has no entry in the saved layout yet. */

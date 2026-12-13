@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, protocol } from "electron";
+import { app, BrowserWindow, net, protocol, shell, type WebContents } from "electron";
 import path from "node:path";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -90,6 +90,8 @@ function createWindow() {
     win.maximize();
   }
 
+  guardNavigation(win.webContents);
+
   win.on("close", () => {
     saveWindowState(win!, savedState);
   });
@@ -104,6 +106,51 @@ function createWindow() {
     // win.loadFile('dist/index.html')
     win.loadFile(path.join(process.env.DIST, "index.html"));
   }
+}
+
+/**
+ * The app never opens a second window or navigates its own page away: file
+ * content (DBML notes, markdown, frontmatter) can carry links, and a link
+ * followed inside Electron would load a remote page with the app's
+ * privileges. Web links go to the system browser instead; anything else
+ * (file:, javascript:, custom schemes) is dropped.
+ *
+ * Two exceptions, both drawio's own output:
+ *  - a blank window (`window.open()` with no URL, which arrives here as
+ *    about:blank). drawio's print and preview open one and write the diagram
+ *    into it.
+ *  - a blob: URL created by the drawio page (`blob:drawio://…`). drawio's
+ *    `openInNewWindow` shows an exported image this way (clicking an export
+ *    preview, or an image save that targets `_blank`).
+ * Electron does not pass the preload on to such a window (only security
+ * settings carry over), so it gets no `window.project`; the same guard is
+ * applied to it. A blob: URL from any other origin is denied.
+ */
+function guardNavigation(contents: WebContents) {
+  const openIfWeb = (url: string) => {
+    try {
+      const { protocol: scheme } = new URL(url);
+      if (scheme === "https:" || scheme === "http:" || scheme === "mailto:") {
+        void shell.openExternal(url);
+      }
+    } catch {
+      // Not a URL: ignore.
+    }
+  };
+  contents.setWindowOpenHandler(({ url }) => {
+    if (url === "about:blank" || url === "" || url.startsWith("blob:drawio://")) {
+      return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true } };
+    }
+    openIfWeb(url);
+    return { action: "deny" };
+  });
+  contents.on("did-create-window", (child) => guardNavigation(child.webContents));
+  contents.on("will-navigate", (event, url) => {
+    const strip = (u: string) => u.split("#")[0];
+    if (strip(url) === strip(contents.getURL())) return;
+    event.preventDefault();
+    openIfWeb(url);
+  });
 }
 
 // Quit when all windows are closed, except on macOS. There, it's common

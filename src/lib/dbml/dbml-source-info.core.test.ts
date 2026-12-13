@@ -60,7 +60,7 @@ describe("resolveTable", () => {
       { name: "auth.roles", schemaName: "auth", tableName: "roles", columns: [] },
     ],
     refs: [],
-    groups: [],
+    groups: [], notes: [],
   };
 
   it("resolves an unqualified name to the matching table", () => {
@@ -97,7 +97,7 @@ describe("findSymbolAtPosition", () => {
       },
     ],
     refs: [],
-    groups: [],
+    groups: [], notes: [],
   };
   const lineTableMap = new Map([
     [1, "users"],

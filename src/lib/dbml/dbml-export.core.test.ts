@@ -38,6 +38,7 @@ function schemaWithRef(): DbmlSchema {
       },
     ],
     groups: [{ name: "core", tables: ["public.users", "public.posts"] }],
+    notes: [],
   };
 }
 
@@ -73,9 +74,41 @@ describe("renderDbmlDiagramSvg", () => {
     expect(svg).toContain(">user_id<");
   });
 
-  it("renders one ref path", () => {
+  it("renders one ref path plus a crow's-foot marker at each end", () => {
     const svg = render(schemaWithRef());
-    expect(svg.match(/<path d="M /g)?.length).toBe(1);
+    expect(svg.match(/<path d="M /g)?.length).toBe(3);
+  });
+
+  it("draws crow's-foot markers instead of cardinality labels", () => {
+    const svg = render(schemaWithRef());
+    // The many end's optional circle, filled with the page background.
+    expect(svg).toMatch(/<circle [^>]*fill="#fafafa"/);
+    expect(svg).not.toMatch(/font-weight="600" fill="[^"]+">\*</);
+  });
+
+  it("renders sticky notes as flattened text inside the canvas bounds", () => {
+    const schema = {
+      ...schemaWithRef(),
+      notes: [{ name: "legend", content: "## Legend\n- **Blue**: identity\n" }],
+    };
+    const svg = renderDbmlDiagramSvg({
+      schema,
+      positions: autoLayoutTables(schema),
+      groupBounds: {},
+      noteBoxes: { legend: { x: 2000, y: 0, width: 200, height: 100 } },
+      collapsedGroupNames: new Set(),
+      hiddenTableNames: new Set(),
+      fkColumnsByTable: fkColumnsByTable(schema),
+      showOnlyPkFk: false,
+      bounds: computeContentBounds(schema, autoLayoutTables(schema)),
+      palette: DBML_LIGHT_PALETTE,
+    });
+    expect(svg).toContain(">legend<");
+    expect(svg).toContain(">Legend<");
+    expect(svg).toContain(">• Blue: identity<");
+    expect(svg).not.toContain("**");
+    const width = Number(/ width="([\d.]+)"/.exec(svg)?.[1]);
+    expect(width).toBeGreaterThan(2000);
   });
 
   it("renders a group box for schema groups", () => {
@@ -100,7 +133,7 @@ describe("renderDbmlDiagramSvg", () => {
         },
       ],
       refs: [],
-      groups: [],
+      groups: [], notes: [],
     };
     const svg = render(schema);
     expect(svg).toContain("a&amp;b&lt;c&gt;");

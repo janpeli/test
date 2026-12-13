@@ -50,9 +50,18 @@ const dbmlMonarchLanguage: monaco.languages.IMonarchLanguage = {
       [/[{}()[\]]/, "@brackets"],
       [/@symbols/, "operator"],
       [/\d+/, "number"],
+      // ''' multi-line strings (note bodies, sticky notes) — must come before
+      // the single-quote rule, or ''' reads as an empty string plus a stray '.
+      [/'''/, "string", "@multilineString"],
       [/"([^"\\]|\\.)*"/, "string"],
       [/'([^'\\]|\\.)*'/, "string"],
       [/`([^`\\]|\\.)*`/, "string"],
+    ],
+    multilineString: [
+      [/'''/, "string", "@pop"],
+      [/\\./, "string"],
+      [/[^'\\]+/, "string"],
+      [/'/, "string"],
     ],
     whitespace: [[/[ \t\r\n]+/, "white"]],
   },

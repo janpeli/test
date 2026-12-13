@@ -362,3 +362,37 @@
       display: none;
     }
   }
+  /* DBML sticky-note bodies (dbml-editor/note-node.tsx). Compact markdown on a
+     fixed yellow paper in both themes, so colors are set here, not from tokens. */
+  .dbml-note-md {
+    font-size: 11px;
+    line-height: 16px;
+    color: #422006;
+  }
+  .dbml-note-md > :first-child { margin-top: 0; }
+  .dbml-note-md > :last-child { margin-bottom: 0; }
+  .dbml-note-md h1, .dbml-note-md h2, .dbml-note-md h3,
+  .dbml-note-md h4, .dbml-note-md h5, .dbml-note-md h6 {
+    font-weight: 700;
+    margin: 6px 0 2px;
+  }
+  .dbml-note-md h1 { font-size: 14px; }
+  .dbml-note-md h2 { font-size: 13px; }
+  .dbml-note-md h3 { font-size: 12px; }
+  .dbml-note-md p { margin: 0 0 4px; }
+  .dbml-note-md ul, .dbml-note-md ol { margin: 0 0 4px; padding-left: 16px; }
+  .dbml-note-md ul { list-style: disc; }
+  .dbml-note-md ol { list-style: decimal; }
+  .dbml-note-md strong { font-weight: 700; }
+  .dbml-note-md em { font-style: italic; }
+  .dbml-note-md a { text-decoration: underline; }
+  .dbml-note-md code {
+    font-family: ui-monospace, monospace;
+    background: rgba(66, 32, 6, 0.08);
+    border-radius: 3px;
+    padding: 0 3px;
+  }
+  .dbml-note-md pre { background: rgba(66, 32, 6, 0.08); padding: 4px 6px; border-radius: 4px; margin: 0 0 4px; white-space: pre-wrap; }
+  .dbml-note-md pre code { background: none; padding: 0; }
+  .dbml-note-md blockquote { border-left: 2px solid rgba(66, 32, 6, 0.3); padding-left: 6px; margin: 0 0 4px; }
+  .dbml-note-md hr { border: 0; border-top: 1px solid rgba(66, 32, 6, 0.25); margin: 6px 0; }

@@ -21,9 +21,11 @@ type GroupBoxProps = {
 };
 
 // Rendered before the table cards in DOM order so it sits behind them without
-// needing an explicit z-index. Collapsed groups render as a compact bar at
-// the box's top-left corner instead of the full (padded) bounding box — their
-// member tables aren't rendered at all while collapsed (see dbml-editor.tsx).
+// needing an explicit z-index, and after the ref hit layer so its header wins
+// over a ref crossing it. The box body ignores the pointer (only the header
+// takes it), so refs stay hoverable inside the group. Collapsed groups render
+// as a compact bar at the box's top-left corner instead of the full (padded)
+// bounding box — their member tables aren't rendered at all while collapsed (see dbml-editor.tsx).
 function GroupBox({
   name,
   bounds,
@@ -55,11 +57,11 @@ function GroupBox({
 
   return (
     <div
-      className="absolute rounded-lg border border-dashed border-muted-foreground/40 bg-muted/20"
+      className="pointer-events-none absolute rounded-lg border border-dashed border-muted-foreground/40 bg-muted/20"
       style={box}
     >
       <div
-        className="absolute left-1 top-0.5 flex cursor-grab select-none items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground active:cursor-grabbing truncate"
+        className="pointer-events-auto absolute left-1 top-0.5 flex cursor-grab select-none items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground active:cursor-grabbing truncate"
         style={{ maxWidth: box.width - 8 }}
         title={collapsed ? "Click to expand, drag to move" : "Click to collapse, drag to move"}
         {...drag}

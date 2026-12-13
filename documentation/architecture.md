@@ -5,7 +5,7 @@
 ## Two Processes
 
 **Main process** (`electron/`): Node.js, handles filesystem and IPC.
-- `electron/main.ts` — creates the BrowserWindow, installs devtools extensions, calls `setupIPCMain()`
+- `electron/main.ts` — creates the BrowserWindow, installs devtools extensions, calls `setupIPCMain()`. `guardNavigation` denies every new window and every navigation away from the app page; http(s)/mailto links go to the system browser via `shell.openExternal`, anything else is dropped (links in file content must never load inside Electron). Two kinds of window are allowed, both drawio output: a blank one (`window.open()` → `about:blank`), which drawio's print/preview writes into, and a `blob:drawio://…` URL (drawio's `openInNewWindow` for exported images). Both get no preload and the same guard
 - `electron/preload.ts` — sets up context bridges, exposes `window.project.*` to the renderer
 - `electron/src/project/` — all IPC handlers (open folder dialog, read/write files, manage project structure)
 - `electron/src/project/plugin-definitions.ts` — scans `data/plugins/` directory, copies/removes plugins per project

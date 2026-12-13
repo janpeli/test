@@ -10,14 +10,18 @@
 // and are reused as-is — only the diagram markup itself is DBML-specific.
 
 import type { DbmlSchema, QualifiedName } from "./dbml-parser.core";
+import type { DbmlNoteLayout } from "./dbml-layout-file.core";
 import {
-  computeRefEdgePath,
+  crowFootMarker,
   contrastTextColor,
-  columnAnchorY,
+  routeRefs,
   TABLE_HEADER_HEIGHT,
   TABLE_ROW_HEIGHT,
   TABLE_WIDTH,
   GROUP_HEADER_HEIGHT,
+  NOTE_COLORS,
+  NOTE_HEADER_HEIGHT,
+  noteTextLines,
   visibleColumns,
   type ContentBounds,
   type TablePosition,
@@ -104,6 +108,8 @@ export interface RenderDbmlDiagramSvgParams {
   schema: DbmlSchema;
   positions: Record<QualifiedName, TablePosition>;
   groupBounds: Record<string, ContentBounds>;
+  /** Sticky-note boxes by note name, e.g. from `placeNotes`. Default none. */
+  noteBoxes?: Record<string, DbmlNoteLayout>;
   collapsedGroupNames: Set<string>;
   hiddenTableNames: Set<QualifiedName>;
   fkColumnsByTable: Map<QualifiedName, Set<string>>;
@@ -119,13 +125,14 @@ export interface RenderDbmlDiagramSvgParams {
  * Renders the DBML diagram (group boxes, table cards, ref lines) to a
  * self-contained SVG string, sized to fit its content plus `padding`. Drawing
  * order matches the live editor's DOM order: groups behind tables, ref lines
- * on top of both (see dbml-editor.tsx — `EdgeLayer` is rendered last).
+ * on top of both (see dbml-editor.tsx — the "lines" `EdgeLayer` is rendered last).
  */
 export function renderDbmlDiagramSvg(params: RenderDbmlDiagramSvgParams): string {
   const {
     schema,
     positions,
     groupBounds,
+    noteBoxes = {},
     collapsedGroupNames,
     hiddenTableNames,
     fkColumnsByTable,
@@ -150,6 +157,15 @@ export function renderDbmlDiagramSvg(params: RenderDbmlDiagramSvgParams): string
     minY = Math.min(minY, gb.minY);
     maxX = Math.max(maxX, gb.minX + w);
     maxY = Math.max(maxY, gb.minY + h);
+  }
+
+  for (const note of schema.notes) {
+    const nb = noteBoxes[note.name];
+    if (!nb) continue;
+    minX = Math.min(minX, nb.x);
+    minY = Math.min(minY, nb.y);
+    maxX = Math.max(maxX, nb.x + nb.width);
+    maxY = Math.max(maxY, nb.y + nb.height);
   }
 
   minX -= padding;
@@ -180,7 +196,43 @@ export function renderDbmlDiagramSvg(params: RenderDbmlDiagramSvgParams): string
     );
   }
 
-  const tableByName = new Map(schema.tables.map((t) => [t.name, t]));
+
+  // Sticky notes — after groups, before tables (same DOM order as
+  // dbml-editor.tsx). Markdown is flattened to plain lines (noteTextLines)
+  // and clipped to the box, since an SVG for resvg can't host HTML.
+  schema.notes.forEach((note, i) => {
+    const nb = noteBoxes[note.name];
+    if (!nb) return;
+    const clipId = `dbml-note-clip-${i}`;
+    parts.push(
+      `<clipPath id="${clipId}"><rect x="${nb.x}" y="${nb.y}" width="${nb.width}" height="${nb.height}" rx="6"/></clipPath>`
+    );
+    parts.push(`<g clip-path="url(#${clipId})">`);
+    parts.push(
+      `<rect x="${nb.x}" y="${nb.y}" width="${nb.width}" height="${nb.height}" fill="${NOTE_COLORS.body}"/>`
+    );
+    parts.push(
+      `<rect x="${nb.x}" y="${nb.y}" width="${nb.width}" height="${NOTE_HEADER_HEIGHT}" fill="${NOTE_COLORS.header}"/>`
+    );
+    parts.push(
+      `<text x="${nb.x + 8}" y="${nb.y + NOTE_HEADER_HEIGHT / 2}" font-weight="600" fill="${NOTE_COLORS.text}" dominant-baseline="central">${escapeXml(note.name)}</text>`
+    );
+    const lineHeight = 16;
+    let y = nb.y + NOTE_HEADER_HEIGHT + 6 + lineHeight / 2;
+    for (const line of noteTextLines(note.content, nb.width - 16)) {
+      if (y > nb.y + nb.height) break;
+      if (line.text) {
+        parts.push(
+          `<text x="${nb.x + 8}" y="${y}" fill="${NOTE_COLORS.text}"${line.bold ? ' font-weight="700"' : ""} dominant-baseline="central" xml:space="preserve">${escapeXml(line.text)}</text>`
+        );
+      }
+      y += lineHeight;
+    }
+    parts.push("</g>");
+    parts.push(
+      `<rect x="${nb.x}" y="${nb.y}" width="${nb.width}" height="${nb.height}" rx="6" fill="none" stroke="${NOTE_COLORS.border}"/>`
+    );
+  });
 
   // Tables.
   for (const table of schema.tables) {
@@ -234,25 +286,34 @@ export function renderDbmlDiagramSvg(params: RenderDbmlDiagramSvgParams): string
     });
   }
 
-  // Ref lines — drawn last so they sit on top of the tables (same DOM order
-  // as dbml-editor.tsx, where EdgeLayer is rendered after the table cards).
-  for (const ref of schema.refs) {
-    if (ref.source.table === ref.target.table) continue;
-    if (hiddenTableNames.has(ref.source.table) || hiddenTableNames.has(ref.target.table)) continue;
-    const sourceTable = tableByName.get(ref.source.table);
-    const targetTable = tableByName.get(ref.target.table);
-    const sourcePos = positions[ref.source.table];
-    const targetPos = positions[ref.target.table];
-    if (!sourceTable || !targetTable || !sourcePos || !targetPos) continue;
-
-    const sourceCols = visibleColumns(sourceTable, fkColumnsByTable.get(sourceTable.name) ?? new Set(), showOnlyPkFk);
-    const targetCols = visibleColumns(targetTable, fkColumnsByTable.get(targetTable.name) ?? new Set(), showOnlyPkFk);
-    const sourceY = sourcePos.y + columnAnchorY(sourceCols, ref.source.columns[0] ?? "");
-    const targetY = targetPos.y + columnAnchorY(targetCols, ref.target.columns[0] ?? "");
-
+  // Ref lines + crow's-foot end markers — drawn last so they sit on top
+  // of the tables (same DOM order as dbml-editor.tsx, where EdgeLayer is
+  // rendered after the table cards). Routed by the same routeRefs the live
+  // EdgeLayer uses.
+  for (const { geometry, markers } of routeRefs(
+    schema,
+    positions,
+    fkColumnsByTable,
+    showOnlyPkFk,
+    hiddenTableNames
+  )) {
     parts.push(
-      `<path d="${computeRefEdgePath(sourcePos, sourceY, targetPos, targetY)}" fill="none" stroke="${palette.mutedForeground}" stroke-width="1.25"/>`
+      `<path d="${geometry.path}" fill="none" stroke="${palette.mutedForeground}" stroke-width="1.25"/>`
     );
+    for (const [end, kind] of [
+      [geometry.source, markers.source],
+      [geometry.target, markers.target],
+    ] as const) {
+      const m = crowFootMarker(end, kind);
+      parts.push(
+        `<path d="${m.path}" fill="none" stroke="${palette.mutedForeground}" stroke-width="1.25"/>`
+      );
+      if (m.circle) {
+        parts.push(
+          `<circle cx="${m.circle.cx}" cy="${m.circle.cy}" r="${m.circle.r}" fill="${palette.background}" stroke="${palette.mutedForeground}" stroke-width="1.25"/>`
+        );
+      }
+    }
   }
 
   parts.push("</svg>");

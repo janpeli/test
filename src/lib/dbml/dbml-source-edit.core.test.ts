@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseDbml } from "./dbml-parser.core";
-import { setTableHeaderColor } from "./dbml-source-edit.core";
+import { appendStickyNote, setTableHeaderColor } from "./dbml-source-edit.core";
 
 function schemaFor(source: string) {
   const { schema } = parseDbml(source);
@@ -87,5 +87,26 @@ describe("setTableHeaderColor", () => {
     const src = "Table users {\r\n  id int [pk]\r\n}\r\n";
     const out = setTableHeaderColor(src, schemaFor(src), "public.users", "#3498DB");
     expect(out).toBe("Table users [headercolor: #3498DB] {\r\n  id int [pk]\r\n}\r\n");
+  });
+});
+
+describe("appendStickyNote", () => {
+  it("appends a parseable note with the first free name", () => {
+    const src = "Table a {\n  id int\n}\n\nNote note_1 { 'x' }\n";
+    const { content, name } = appendStickyNote(src, ["note_1"]);
+    expect(name).toBe("note_2");
+    const parsed = parseDbml(content);
+    expect(parsed.error).toBeNull();
+    expect(parsed.schema?.notes.map((n) => n.name)).toEqual(["note_1", "note_2"]);
+    expect(parsed.schema?.notes[1].content.trim()).toBe("New note");
+  });
+
+  it("keeps CRLF line endings", () => {
+    const { content } = appendStickyNote("Table a {\r\n  id int\r\n}\r\n", []);
+    expect(content.replace(/\r\n/g, "")).not.toContain("\n");
+  });
+
+  it("works on an empty file", () => {
+    expect(parseDbml(appendStickyNote("", []).content).schema?.notes).toHaveLength(1);
   });
 });

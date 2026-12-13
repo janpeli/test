@@ -25,11 +25,11 @@ import {
 } from "@/lib/dbml/dbml-export.core";
 import { parseDbml, fkColumnsByTable } from "@/lib/dbml/dbml-parser.core";
 import {
-  autoLayoutTables,
   computeContentBounds,
   computeGroupBounds,
-  placeUnpositionedTables,
+  placeNotes,
 } from "@/lib/dbml/dbml-layout.core";
+import { resolvePositions } from "@/lib/dbml/dbml-layout-sync.core";
 import { readDbmlLayout } from "@/lib/dbml/dbml-layout-store";
 import { addErrorMessage, addOutputMessage } from "@/API/GUI-api/status-panel-api";
 
@@ -82,7 +82,8 @@ function ModalExportDbml({ open, onOpenChange, content, fileName, fileId }: Moda
 
   const positions = useMemo(() => {
     if (!schema) return {};
-    return savedLayout ? placeUnpositionedTables(schema, savedLayout.tables) : autoLayoutTables(schema);
+    // Same placement as the editor, so the export matches the canvas.
+    return resolvePositions(schema, { ready: true, layout: savedLayout });
   }, [schema, savedLayout]);
 
   const bounds = useMemo(
@@ -90,6 +91,10 @@ function ModalExportDbml({ open, onOpenChange, content, fileName, fileId }: Moda
     [schema, positions]
   );
   const groupBounds = useMemo(() => (schema ? computeGroupBounds(schema, positions) : {}), [schema, positions]);
+  const noteBoxes = useMemo(
+    () => (schema ? placeNotes(schema.notes, bounds, savedLayout?.notes) : {}),
+    [schema, bounds, savedLayout]
+  );
   const fkByTable = useMemo(
     () => (schema ? fkColumnsByTable(schema) : new Map<string, Set<string>>()),
     [schema]
@@ -129,6 +134,7 @@ function ModalExportDbml({ open, onOpenChange, content, fileName, fileId }: Moda
       schema,
       positions,
       groupBounds,
+      noteBoxes,
       collapsedGroupNames,
       hiddenTableNames,
       fkColumnsByTable: fkByTable,
@@ -141,6 +147,7 @@ function ModalExportDbml({ open, onOpenChange, content, fileName, fileId }: Moda
     schema,
     positions,
     groupBounds,
+    noteBoxes,
     collapsedGroupNames,
     hiddenTableNames,
     fkByTable,

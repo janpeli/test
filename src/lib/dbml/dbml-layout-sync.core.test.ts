@@ -19,7 +19,7 @@ const table = (name: string) => ({
 const schema = (names: string[]): DbmlSchema => ({
   tables: names.map(table),
   refs: [],
-  groups: [],
+  groups: [], notes: [],
 });
 
 describe("deriveLayoutState", () => {
@@ -82,6 +82,26 @@ describe("resolvePositions", () => {
       layout: { version: 1, tables: {} },
     });
     expect(Object.keys(positions)).toEqual(["public.a"]);
+  });
+
+  it("keeps a from-scratch auto-layout clear of saved sticky notes", () => {
+    const note = { x: 0, y: 0, width: 2000, height: 300 };
+    const positions = resolvePositions(schema(["public.a", "public.b"]), {
+      ready: true,
+      layout: { version: 1, tables: {}, notes: { n: note } },
+    });
+    for (const p of Object.values(positions)) {
+      expect(p.y).toBeGreaterThanOrEqual(note.y + note.height);
+    }
+  });
+
+  it("places a missing table clear of saved sticky notes", () => {
+    const note = { x: 10, y: 120, width: 240, height: 200 };
+    const positions = resolvePositions(schema(["public.a", "public.b"]), {
+      ready: true,
+      layout: { version: 1, tables: { "public.a": { x: 10, y: 20 } }, notes: { n: note } },
+    });
+    expect(positions["public.b"]!.y).toBeGreaterThanOrEqual(note.y + note.height);
   });
 
   it("keeps saved positions and places only the missing table otherwise", () => {
