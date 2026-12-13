@@ -43,6 +43,21 @@ export async function readFileData(props: {
 }
 
 /**
+ * Like {@link readFileData}, but resolves to `null` when the file does not
+ * exist instead of throwing (and logging). For files whose absence is a normal
+ * state, e.g. the DBML diagram's sidecar layout before it is first saved.
+ */
+export async function readOptionalFileData(props: {
+  filePath: string;
+  folderPath: string;
+}): Promise<{ content: string; mtimeMs: number } | null> {
+  assertAbsoluteCleanPath(props.folderPath);
+  const fileWriter = new FileWriter(props.folderPath);
+  if (!(await fileWriter.exists(props.filePath))) return null;
+  return readFileData(props);
+}
+
+/**
  * Opens a file in the user's OS-default application for its type (e.g. Word,
  * Excel, a PDF viewer) instead of reading it into the in-app editor. Used for
  * binary formats the editor can't safely display or round-trip.

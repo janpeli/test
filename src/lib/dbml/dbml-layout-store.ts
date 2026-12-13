@@ -2,7 +2,7 @@
 // git-friendly parse/serialize logic itself is pure (dbml-layout-file.core.ts,
 // unit-tested); this module is the thin wrapper that reads the project folder
 // from Redux and does the actual file I/O over the existing generic
-// getFileContent/saveFileContent IPC (no dedicated channel needed — the
+// getOptionalFileContent/saveFileContent IPC (no dedicated channel needed — the
 // sidecar is just another file under the project folder).
 
 import { store } from "@/app/store";
@@ -24,13 +24,14 @@ export async function readDbmlLayout(dbmlFileId: string): Promise<DbmlLayoutFile
   const folderPath = store.getState().projectAPI.folderPath;
   if (!folderPath) return null;
   try {
-    const { content } = await window.project.getFileContent({
+    const result = await window.project.getOptionalFileContent({
       filePath: sidecarPathFor(dbmlFileId),
       folderPath,
     });
-    return parseDbmlLayoutFile(content);
-  } catch {
     // No sidecar yet (first time this file is opened) — start empty.
+    return result ? parseDbmlLayoutFile(result.content) : null;
+  } catch {
+    // Unreadable sidecar (permissions etc.) — treat as absent.
     return null;
   }
 }

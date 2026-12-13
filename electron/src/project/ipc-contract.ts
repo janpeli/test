@@ -169,6 +169,13 @@ export type ProjectIpcContract = {
     filePath: string;
     folderPath: string;
   }) => Promise<{ content: string; mtimeMs: number }>;
+  // Like getFileContent, but resolves to null instead of rejecting when the
+  // file does not exist — for files whose absence is expected (e.g. the DBML
+  // diagram's sidecar layout before first save), so no ENOENT is logged.
+  getOptionalFileContent: (props: {
+    filePath: string;
+    folderPath: string;
+  }) => Promise<{ content: string; mtimeMs: number } | null>;
   // Opens a file in the OS-default application instead of reading its content
   // into the editor. Returns "" on success, or the OS error message.
   openFileExternally: (props: {
@@ -268,6 +275,7 @@ export const METHOD_CHANNELS: Record<keyof ProjectIpcContract, string> = {
   getFolderContents: "get-folder-contents",
   getProjectStructure: "get-project-contents",
   getFileContent: "get-file-contents",
+  getOptionalFileContent: "get-optional-file-contents",
   openFileExternally: "open-file-externally",
   showInFileManager: "show-in-file-manager",
   getProjectName: "get-project-name",
